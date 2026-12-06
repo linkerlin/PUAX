@@ -46,8 +46,8 @@ describe('v3.3 behavior tools', () => {
     });
   });
 
-  describe('puax_verify_completion 结局回写', () => {
-    it('应在独立验证判定 pass 时回写结局记录', async () => {
+  describe('puax_verify_completion 候选结局提议', () => {
+    it('自报证据判定 pass 时不回写权威结局', async () => {
       const { verifyCompletionTool } = await import('../../src/tools/verify-completion.js');
       const res = verifyCompletionTool.handler({
         contract: {
@@ -65,14 +65,15 @@ describe('v3.3 behavior tools', () => {
           exit_code: 0,
           output_summary: 'PASS all tests - 测试通过',
           passed: true,
+          acceptance_refs: ['测试通过'],
         }],
         agent_claims_complete: true,
         files_changed: ['src/index.ts'],
       });
 
       expect(res.verifier_status).toBe('pass');
-      expect(res.outcome_recorded).toBeDefined();
-      expect(res.outcome_recorded?.success).toBe(true);
+      expect(res.outcome_recorded).toBeUndefined();
+      expect(res.outcome_proposal?.status).toBe('untrusted');
     });
   });
 

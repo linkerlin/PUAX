@@ -1,7 +1,7 @@
 /**
  * v3.12 GHM 导引幻梦法 MCP 工具测试
  * 验证派安全红线全覆盖：
- * 1. 标记权在工具层（无印拒收、不可补票）
+ * 1. 结构化 ref 验归属，[DREAM] 可读印仅作格式检查
  * 2. HYPOTHESIS 永不自动升格
  * 3. 预算硬顶超限全作废
  * 4. 审计高精度低召回
@@ -14,6 +14,7 @@ import {
   ConvergenceAuditInput,
 } from '../../src/tools/dreamscape.js';
 import { allTools } from '../../src/tools/index.js';
+import { DreamStore } from '../../src/core/dream-store.js';
 
 const VALID_BOUNDARY = {
   objective: '为登录接口设计降级方案',
@@ -31,9 +32,17 @@ function enterDream(overrides: Record<string, unknown> = {}) {
   } as never) as {
     entered: boolean;
     dream_context_ref?: string;
+    artifact_refs?: string[];
     protocol_injection?: string;
     error?: string;
   };
+}
+
+function withRefs(
+  dream: { artifact_refs?: string[] },
+  items: Array<{ content: string; category: 'HYPOTHESIS' | 'INSIGHT' | 'DISCARDED' }>,
+) {
+  return items.map((item, index) => ({ ...item, artifact_ref: dream.artifact_refs![index] }));
 }
 
 describe('v3.12 dreamscape tools', () => {
@@ -51,6 +60,7 @@ describe('v3.12 dreamscape tools', () => {
       expect(result.entered).toBe(true);
       expect(result.dream_context_ref).toMatch(/^dream-/);
       expect(result.protocol_injection).toContain('[DREAM]');
+      expect(result.artifact_refs).toHaveLength(VALID_BOUNDARY.max_hypotheses);
       expect(result.protocol_injection).toContain('四铁律');
       expect(result.protocol_injection).toContain(VALID_BOUNDARY.objective);
       expect(result.protocol_injection).toContain(VALID_BOUNDARY.kill_criteria);
@@ -87,11 +97,11 @@ describe('v3.12 dreamscape tools', () => {
       const dream = enterDream();
       const result = awakenTool.handler({
         dream_context_ref: dream.dream_context_ref!,
-        artifacts: [
+        artifacts: withRefs(dream, [
           { content: '[DREAM] 假设一：本地缓存兜底', category: 'HYPOTHESIS' },
           { content: '[DREAM] 灵感：熔断器意象可迁移', category: 'INSIGHT' },
           { content: '[DREAM] 废案：全量镜像', category: 'DISCARDED' },
-        ],
+        ]),
       } as never) as {
         awakened: boolean;
         classification: Record<string, { count: number; rule: string }>;
@@ -105,20 +115,20 @@ describe('v3.12 dreamscape tools', () => {
     it('红线一：缺引用（无印）拒收，不可补票', () => {
       const result = awakenTool.handler({
         dream_context_ref: 'dream-nonexistent',
-        artifacts: [{ content: '[DREAM] 未入梦的产物', category: 'HYPOTHESIS' }],
+        artifacts: [{ artifact_ref: 'forged', content: '[DREAM] 未入梦的产物', category: 'HYPOTHESIS' }],
       } as never) as { awakened: boolean; rejected: boolean; error: string };
       expect(result.rejected).toBe(true);
       expect(result.error).toContain('拒收');
     });
 
-    it('红线二：产物缺 [DREAM] 印强制作废（标记权在工具层）', () => {
+    it('红线二：产物缺 [DREAM] 可读印强制作废（仅作格式检查）', () => {
       const dream = enterDream();
       const result = awakenTool.handler({
         dream_context_ref: dream.dream_context_ref!,
-        artifacts: [
+        artifacts: withRefs(dream, [
           { content: '[DREAM] 合规假设', category: 'HYPOTHESIS' },
           { content: '无印伪称梦话的断言', category: 'HYPOTHESIS' },
-        ],
+        ]),
       } as never) as {
         classification: { hypotheses: { count: number }; discarded: { count: number; items: string[] } };
       };
@@ -130,6 +140,7 @@ describe('v3.12 dreamscape tools', () => {
     it('红线三：超出预算硬顶全部作废', () => {
       const dream = enterDream();
       const artifacts = Array.from({ length: 9 }, (_, i) => ({
+        artifact_ref: dream.artifact_refs![i] || `overflow-${i}`,
         content: `[DREAM] 假设${i + 1}`,
         category: 'HYPOTHESIS' as const,
       }));
@@ -145,21 +156,53 @@ describe('v3.12 dreamscape tools', () => {
       const dream = enterDream();
       const result = awakenTool.handler({
         dream_context_ref: dream.dream_context_ref!,
-        artifacts: [{ content: '[DREAM] 孤假设', category: 'HYPOTHESIS' }],
+        artifacts: withRefs(dream, [{ content: '[DREAM] 孤假设', category: 'HYPOTHESIS' }]),
       } as never) as { quota_met: boolean; warning?: string };
       expect(result.quota_met).toBe(false);
       expect(result.warning).toContain('配额未满');
+    });
+
+    it('跨梦或重复 artifact_ref 拒收，合法引用可在新存储实例中醒梦', () => {
+      const firstDream = enterDream();
+      const secondDream = enterDream();
+      const cross = awakenTool.handler({
+        dream_context_ref: firstDream.dream_context_ref!,
+        artifacts: [{
+          artifact_ref: secondDream.artifact_refs![0],
+          content: '[DREAM] 跨梦伪造',
+          category: 'HYPOTHESIS',
+        }],
+      } as never) as { rejected: boolean };
+      expect(cross.rejected).toBe(true);
+
+      const persisted = new DreamStore(process.env.PUAX_HOME).get(firstDream.dream_context_ref!);
+      expect(persisted?.status).toBe('dreaming');
+      const duplicate = awakenTool.handler({
+        dream_context_ref: firstDream.dream_context_ref!,
+        artifacts: [
+          { artifact_ref: firstDream.artifact_refs![0], content: '[DREAM] 一', category: 'HYPOTHESIS' },
+          { artifact_ref: firstDream.artifact_refs![0], content: '[DREAM] 二', category: 'HYPOTHESIS' },
+        ],
+      } as never) as { rejected: boolean };
+      expect(duplicate.rejected).toBe(true);
+
+      const valid = awakenTool.handler({
+        dream_context_ref: firstDream.dream_context_ref!,
+        artifacts: withRefs(firstDream, [{ content: '[DREAM] 合法', category: 'HYPOTHESIS' }]),
+      } as never) as { awakened: boolean };
+      expect(valid.awakened).toBe(true);
+      expect(new DreamStore(process.env.PUAX_HOME).get(firstDream.dream_context_ref!)?.status).toBe('awakened');
     });
 
     it('重复唤醒无效', () => {
       const dream = enterDream();
       const first = awakenTool.handler({
         dream_context_ref: dream.dream_context_ref!,
-        artifacts: [{ content: '[DREAM] 一次', category: 'HYPOTHESIS' }],
+        artifacts: withRefs(dream, [{ content: '[DREAM] 一次', category: 'HYPOTHESIS' }]),
       } as never) as { awakened: boolean };
       const second = awakenTool.handler({
         dream_context_ref: dream.dream_context_ref!,
-        artifacts: [{ content: '[DREAM] 二次', category: 'HYPOTHESIS' }],
+        artifacts: withRefs(dream, [{ content: '[DREAM] 二次', category: 'HYPOTHESIS' }]),
       } as never) as { awakened: boolean; rejected: boolean };
       expect(first.awakened).toBe(true);
       expect(second.rejected).toBe(true);

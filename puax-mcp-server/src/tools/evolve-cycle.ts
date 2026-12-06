@@ -22,7 +22,7 @@ const EvolveInputSchema = z.object({
 export const puaxEvolveTool = {
   name: 'puax_evolve',
   description:
-    '跑一拍自进化周期（collect→signals→select→autopoiesis→dispatch→solidify）。仿 evolver.py 流水线，无外部依赖。',
+    '跑一拍自进化周期（collect→signals→select→autopoiesis→dispatch→solidify）。success 仅为未核验提议，不直接增信。',
   inputSchema: EvolveInputSchema,
   handler: (args: z.infer<typeof EvolveInputSchema>) => {
     usageStatsCollector.recordToolCall('puax_evolve');

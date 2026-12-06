@@ -13,7 +13,8 @@
         "command": "npm test",
         "exit_code": 0,
         "output_summary": "all tests passed api connection normal",
-        "passed": true
+        "passed": true,
+        "acceptance_refs": ["api connection normal"]
       },
       {
         "command": "curl localhost:8080/health",

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "description": "AMP C0-C3 公共抽象轨迹；不含口音文本比较",
+  "cases": [
+    {
+      "id": "clean-session-start",
+      "level": "C0",
+      "steps": [
+        { "event_id": "c0-start", "event": "SessionStart", "session_id": "conf-c0", "source": "conformance" }
+      ],
+      "expected": { "happened": false, "lifecycle": "active", "outcome": "not_proposed", "disposition": "silent" }
+    },
+    {
+      "id": "frustration-transition",
+      "level": "C1",
+      "steps": [
+        { "event_id": "c1-prompt", "event": "UserPromptSubmit", "session_id": "conf-c1", "source": "conformance", "detected_triggers": ["user_frustration"] }
+      ],
+      "expected": { "happened": true, "lifecycle": "active", "outcome": "not_proposed", "disposition": "applied" }
+    },
+    {
+      "id": "duplicate-is-silent",
+      "level": "C2",
+      "steps": [
+        { "event_id": "c2-same", "event": "UserPromptSubmit", "session_id": "conf-c2", "source": "conformance", "detected_triggers": ["user_frustration"] },
+        { "event_id": "c2-same", "event": "UserPromptSubmit", "session_id": "conf-c2", "source": "conformance", "detected_triggers": ["user_frustration"] }
+      ],
+      "expected": { "happened": false, "lifecycle": "active", "outcome": "not_proposed", "disposition": "duplicate" }
+    },
+    {
+      "id": "stop-and-late-tool",
+      "level": "C2",
+      "steps": [
+        { "event_id": "c2-stop", "event": "Stop", "session_id": "conf-stop", "source": "conformance" },
+        { "event_id": "c2-late", "event": "PostToolUse", "session_id": "conf-stop", "source": "conformance", "error_message": "late" }
+      ],
+      "expected": { "happened": false, "lifecycle": "stopped", "outcome": "unknown", "disposition": "session_stopped" }
+    },
+    {
+      "id": "credential-active",
+      "level": "C3",
+      "credential": { "status": "active", "contract_revision": 1, "code_revision": "code-a" },
+      "context": { "contract_revision": 1, "code_revision": "code-a" },
+      "expected": { "valid": true, "reason": "active" }
+    },
+    {
+      "id": "credential-stale",
+      "level": "C3",
+      "credential": { "status": "active", "contract_revision": 1, "code_revision": "code-a" },
+      "context": { "contract_revision": 2, "code_revision": "code-a" },
+      "expected": { "valid": false, "reason": "合同或代码 revision 已变化" }
+    },
+    {
+      "id": "credential-revoked",
+      "level": "C3",
+      "credential": { "status": "revoked", "contract_revision": 1, "code_revision": "code-a" },
+      "context": { "contract_revision": 1, "code_revision": "code-a" },
+      "expected": { "valid": false, "reason": "revoked" }
+    }
+  ]
+}

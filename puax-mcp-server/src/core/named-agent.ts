@@ -2,10 +2,11 @@
  * 命名 Agent：伤疤、段位、journal。仿 evolver personality + 跨周期身份。
  */
 
-import { existsSync, mkdirSync, readFileSync, appendFileSync } from 'fs';
+import { existsSync, mkdirSync, appendFileSync } from 'fs';
 import { join } from 'path';
 import { getPuaxHome } from '../utils/storage-paths.js';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
+import { readJsonFile } from '../utils/json-store.js';
 import type { EvolutionRank } from './evolution-engine.js';
 
 export interface NamedAgentIdentity {
@@ -14,12 +15,21 @@ export interface NamedAgentIdentity {
   updated_at: string;
   rank: EvolutionRank;
   trust: 'T1' | 'T2' | 'T3';
-  scars: Array<{ at: string; lesson: string }>;
+  scars: Array<{
+    at: string;
+    lesson: string;
+    invariant?: string;
+    trace?: string[];
+    policyVersion?: string;
+    regression?: string;
+    scarId?: string;
+  }>;
   stats: {
     cycles: number;
     wins: number;
     losses: number;
   };
+  processed_outcomes?: string[];
 }
 
 function agentDir(name: string, base?: string): string {
@@ -47,13 +57,8 @@ export class NamedAgentStore {
 
   load(name = 'main'): NamedAgentIdentity {
     const file = join(agentDir(name, this.baseDir), 'identity.json');
-    if (existsSync(file)) {
-      try {
-        return JSON.parse(readFileSync(file, 'utf-8')) as NamedAgentIdentity;
-      } catch {
-        // fall through
-      }
-    }
+    const existing = readJsonFile<NamedAgentIdentity>(file);
+    if (existing) return existing;
     const identity = defaultIdentity(name);
     this.save(identity);
     return identity;
@@ -68,6 +73,43 @@ export class NamedAgentStore {
   journal(name: string, entry: Record<string, unknown>): void {
     const file = join(agentDir(name, this.baseDir), 'journal.jsonl');
     appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), ...entry }) + '\n');
+  }
+
+  applyOutcome(input: { outcomeId: string; agentName: string; success: boolean; scar?: string }): NamedAgentIdentity {
+    const id = this.load(input.agentName);
+    id.processed_outcomes ??= [];
+    if (id.processed_outcomes.includes(input.outcomeId)) return id;
+    id.processed_outcomes.push(input.outcomeId);
+    id.processed_outcomes = id.processed_outcomes.slice(-1000);
+    id.stats.cycles += 1;
+    if (input.success) id.stats.wins += 1;
+    else id.stats.losses += 1;
+    if (input.scar) {
+      id.scars.push({ at: new Date().toISOString(), lesson: input.scar });
+      id.scars = id.scars.slice(-30);
+    }
+    const rate = id.stats.wins / Math.max(1, id.stats.cycles);
+    id.trust = rate >= 0.8 && id.stats.cycles >= 8 ? 'T3' : rate >= 0.5 && id.stats.cycles >= 3 ? 'T2' : 'T1';
+    this.save(id);
+    this.journal(input.agentName, { kind: 'trusted_outcome', outcome_id: input.outcomeId, success: input.success, trust: id.trust });
+    return id;
+  }
+
+  recordCounterexample(name: string, input: {
+    scarId: string;
+    invariant: string;
+    trace: string[];
+    policyVersion: string;
+    regression: string;
+    lesson: string;
+  }): NamedAgentIdentity {
+    const id = this.load(name);
+    if (id.scars.some(scar => scar.scarId === input.scarId)) return id;
+    id.scars.push({ at: new Date().toISOString(), ...input });
+    id.scars = id.scars.slice(-30);
+    this.save(id);
+    this.journal(name, { kind: 'counterexample', ...input });
+    return id;
   }
 
   recordCycle(name: string, success: boolean, scar?: string, rank?: EvolutionRank): NamedAgentIdentity {

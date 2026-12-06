@@ -15,6 +15,7 @@ import { usageStatsCollector } from '../core/usage-stats.js';
 import { buildLocalizedDiagnosisInjection, type SupportedLanguage } from '../core/i18n-en.js';
 import { applyToneVariant, isValidToneVariant, type ToneVariant } from '../core/tone-variants.js';
 import { compileThinPrompt } from '../core/thin-prompt.js';
+import { stateManager } from '../core/state-manager.js';
 
 const logger = getGlobalLogger();
 
@@ -36,6 +37,7 @@ const ActivateWithContextInputSchema = z.object({
     }).optional()
   }).describe('当前上下文'),
   
+  session_id: z.string().optional().describe('会话 ID；提供时记录权威角色归属'),
   options: z.object({
     auto_detect: z.boolean().default(true)
       .describe('是否自动检测触发条件'),
@@ -235,6 +237,7 @@ export const activateWithContextTool = {
         : undefined;
 
       usageStatsCollector.recordRoleActivated(roleId);
+      if (args.session_id) stateManager.updateSessionState(args.session_id, { activeRole: roleId });
       
       return {
         activated: true,

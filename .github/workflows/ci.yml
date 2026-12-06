@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [ main, develop ]
   workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 1'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -41,6 +43,9 @@ jobs:
       - name: Run 32 Protocol Evals Gates
         run: node evals/run-all.js
 
+      - name: Publish current UX / formal / adversarial scorecard to job log
+        run: node evals/scorecard.js
+
   # 2. MCP Server 跨平台与跨 Node 版本测试矩阵
   mcp-server:
     name: MCP Server (${{ matrix.os }} - Node ${{ matrix.node-version }})
@@ -48,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         node-version: [18.x, 20.x]
 
     steps:
@@ -77,6 +82,15 @@ jobs:
       - name: Build MCP Server
         working-directory: ./puax-mcp-server
         run: npm run build
+
+      - name: Run UX, concurrency and adversarial journeys
+        shell: bash
+        run: |
+          node evals/test-ux-cold-start.js
+          node evals/test-outcome-adversary.js
+          node evals/test-state-concurrency.js
+          node evals/test-outcome-concurrency.js
+          node evals/test-live-journeys.js
 
       - name: Run Full Test Suite
         working-directory: ./puax-mcp-server
@@ -107,6 +121,40 @@ jobs:
           name: mcp-coverage-report
           path: ./puax-mcp-server/coverage/
 
+  formal-verification:
+    name: TLA+ / TLC (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Download and verify pinned TLC
+        shell: bash
+        run: |
+          curl -L --fail --silent --show-error https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar -o "$RUNNER_TEMP/tla2tools.jar"
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum --check -
+
+      - name: Run public TLA+ suite
+        shell: bash
+        run: |
+          SUITE="${{ github.event_name == 'schedule' && 'extended' || 'pr' }}"
+          TLA2TOOLS_JAR="$RUNNER_TEMP/tla2tools.jar" node formal/run-tlc.js --suite "$SUITE"
+
   # 3. 前端构建不阻塞主线（策令：Web Admin / Landing 冻结，禁止为人类店面挡 MCP 发版）
   frontend-apps:
     name: Frontend Apps (non-blocking, frozen)
@@ -136,7 +184,7 @@ jobs:
   # 4. 全量质量总闸门：仅协议门 + MCP 矩阵
   ci-success:
     name: CI Quality Gate Success
-    needs: [protocol-gate, mcp-server]
+    needs: [protocol-gate, mcp-server, formal-verification]
     runs-on: ubuntu-latest
     steps:
       - name: Confirm All Gates Passed

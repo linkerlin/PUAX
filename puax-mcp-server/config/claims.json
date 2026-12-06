@@ -1,0 +1,182 @@
+[
+  {
+    "id": "claim.verify.no-self-authority",
+    "class": "ENFORCED",
+    "statement": "Agent 自报 verify 只能形成候选判断，不能写权威结局或证明。",
+    "locations": [
+      "src/tools/verify-completion.ts"
+    ],
+    "invariant": "INV-CONTRACT-001",
+    "test": "test/core/adversarial-tools.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "候选判定",
+      "agent_supplied"
+    ]
+  },
+  {
+    "id": "claim.evolve.no-self-trust",
+    "class": "ENFORCED",
+    "statement": "puax_evolve 的 success 参数只形成提议，不直接增加胜负或信任周期。",
+    "locations": [
+      "src/tools/evolve-cycle.ts",
+      "src/core/evolve-cycle.ts"
+    ],
+    "invariant": "INV-PROVENANCE-001",
+    "test": "test/core/adversarial-tools.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "不直接增信",
+      "outcome_proposal"
+    ]
+  },
+  {
+    "id": "claim.breakthrough.trusted-only",
+    "class": "ENFORCED",
+    "statement": "未经可信结局确认，突破不得清压、记胜或沉淀可信教训。",
+    "locations": [
+      "src/tools/handle-breakthrough.ts"
+    ],
+    "invariant": "INV-PRESSURE-003",
+    "test": "test/core/adversarial-tools.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "PUAX_TRUSTED_OUTCOME_REQUIRED"
+    ]
+  },
+  {
+    "id": "claim.reset.operator-only",
+    "class": "ENFORCED",
+    "statement": "会话复位须由带外操作者授权，Agent 参数不能自我授权。",
+    "locations": [
+      "src/tools/hook-session.ts"
+    ],
+    "invariant": "INV-PRESSURE-003",
+    "test": "test/core/adversarial-tools.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "PUAX_ALLOW_OPERATOR_RESET"
+    ]
+  },
+  {
+    "id": "claim.stop.unknown",
+    "class": "ENFORCED",
+    "statement": "Stop 未携带可信结局时保持 unknown，不默认记胜且不被普通冷却吞掉。",
+    "locations": [
+      "src/core/evolve-cycle.ts",
+      "src/cli/hook-cli.ts"
+    ],
+    "invariant": "INV-OUTCOME-002",
+    "test": "test/core/adversarial-tools.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "不默认记胜",
+      "outcome_proposal"
+    ]
+  },
+  {
+    "id": "claim.store.no-default-overwrite",
+    "class": "ENFORCED",
+    "statement": "损坏、权限失败和未知版本不得以默认空数据覆盖。",
+    "locations": [
+      "src/utils/json-store.ts",
+      "src/core/state-manager.ts"
+    ],
+    "invariant": "INV-STORE-001",
+    "test": "test/core/storage-safety.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "PUAX_STORE_CORRUPT"
+    ]
+  },
+  {
+    "id": "claim.dream.readable-mark",
+    "class": "ADVISORY",
+    "statement": "[DREAM] 当前是可读隔离标记；结构化 ref 用于梦境引用，文本前缀本身不构成防伪权限。",
+    "locations": [
+      "src/tools/dreamscape.ts"
+    ],
+    "invariant": "INV-INJECT-001",
+    "test": "test/tools/dreamscape.test.ts",
+    "status": "advisory-until-structured-artifacts"
+  },
+  {
+    "id": "claim.dream.always-awakenable",
+    "class": "ENFORCED",
+    "statement": "梦境随时可醒；配额未满只产生发散不足告警，不制造不可退出之梦。",
+    "locations": [
+      "src/tools/dreamscape.ts"
+    ],
+    "invariant": "INV-DREAM-003",
+    "test": "test/tools/dreamscape.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "随时可醒",
+      "重复唤醒无效"
+    ]
+  },
+  {
+    "id": "claim.dream.artifact-refs",
+    "class": "ENFORCED",
+    "statement": "醒梦必须消费本梦工具签发的 artifact_ref，跨梦、重复或伪造引用拒收。",
+    "locations": [
+      "src/tools/dreamscape.ts",
+      "src/core/dream-store.ts"
+    ],
+    "invariant": "INV-INJECT-001",
+    "test": "test/tools/dreamscape.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "artifact_ref 不属于本梦",
+      "issuedArtifactRefs"
+    ]
+  },
+  {
+    "id": "claim.credential.freshness",
+    "class": "ENFORCED",
+    "statement": "合同或代码 revision 变化后完成凭证 stale，撤销后持续拒绝。",
+    "locations": [
+      "src/core/completion-credential.ts",
+      "src/core/trusted-verifier.ts"
+    ],
+    "invariant": "INV-CONTRACT-002",
+    "test": "test/core/trusted-verifier.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "合同或代码 revision 已变化",
+      "evaluateCredential"
+    ]
+  },
+  {
+    "id": "claim.setup.rollback",
+    "class": "ENFORCED",
+    "statement": "事务式安装可预览、备份、回滚和卸载，用户后续修改不被覆盖删除。",
+    "locations": [
+      "src/core/host-setup.ts",
+      "src/index.ts"
+    ],
+    "invariant": "INV-HOSTCONFIG-001",
+    "test": "test/core/host-setup.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "rollbackHostSetup",
+      "preserved-user-change"
+    ]
+  },
+  {
+    "id": "claim.amp.authoritative-dream",
+    "class": "ENFORCED",
+    "statement": "AMP dream 状态只来自实际持久梦状态，建议与文本标记不代表入梦。",
+    "locations": [
+      "src/core/amp.ts",
+      "src/core/amp1.ts"
+    ],
+    "invariant": "INV-INJECT-001",
+    "test": "test/core/authority-scope.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "activeForSession",
+      "dreamStore"
+    ]
+  }
+]

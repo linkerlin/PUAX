@@ -7,6 +7,7 @@ import { runEvolveCycle, type TickEvent } from '../core/evolve-cycle.js';
 import { usageStatsCollector } from '../core/usage-stats.js';
 import { getTtfSummary } from '../core/ttf.js';
 import { toAmpEnvelope } from '../core/amp.js';
+import { toAmp1Envelope } from '../core/amp1.js';
 import { requestIntervention, type InterventionResult } from '../core/intervention.js';
 import { extraToolsForTick, revealListedTools } from '../core/tool-surface.js';
 
@@ -21,6 +22,7 @@ const TickEvents = [
 
 const TickInputSchema = z.object({
   session_id: z.string().describe('会话 ID'),
+  event_id: z.string().optional().describe('宿主事件 ID；同会话已完成事件幂等去重'),
   event: z.enum(TickEvents).default('Manual').describe('宿主事件或手动心跳'),
   message: z.string().optional().describe('用户消息或上下文摘录'),
   tool_name: z.string().optional(),
@@ -30,7 +32,7 @@ const TickInputSchema = z.object({
   force: z.boolean().optional().describe('忽略冷却与饱和门'),
   skip_detect: z.boolean().optional(),
   detected_triggers: z.array(z.string()).optional(),
-  success: z.boolean().optional().describe('Stop 时传入结局'),
+  success: z.boolean().optional().describe('Stop 时传入候选结局；仅作提议，不直接增信'),
   active_role: z.string().optional(),
   context_budget: z.number().int().positive().optional().describe('剩余上下文窗口（估算 Token）；心跳注入 compact，超预算降 minimal'),
 });
@@ -44,6 +46,7 @@ export const puaxTickTool = {
     usageStatsCollector.recordToolCall('puax_tick');
     const result = runEvolveCycle({
       session_id: args.session_id,
+      event_id: args.event_id,
       event: args.event as TickEvent,
       message: args.message,
       tool_name: args.tool_name,
@@ -76,6 +79,7 @@ export const puaxTickTool = {
       product: '处境、闸门、梦',
       ttf: getTtfSummary(),
       amp: toAmpEnvelope(result, args.session_id, args.event as TickEvent),
+      amp1: toAmp1Envelope({ result, sessionId: args.session_id, event: args.event as TickEvent }),
     };
   },
 };

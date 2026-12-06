@@ -3,16 +3,14 @@
  * 持久化于 ~/.puax/custom-roles.json，并入推荐池与激活流程
  */
 
-import { readFileSync, existsSync, mkdirSync } from 'fs';
+import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { getPuaxHome } from '../utils/storage-paths.js';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
-import { getGlobalLogger } from '../utils/logger.js';
+import { readJsonFile } from '../utils/json-store.js';
 import { getManifestEntryById } from '../prompts/prompts-bundle.js';
 import type { BundledSkill, SkillManifestEntry } from '../prompts/bundle-types.js';
 import type { RoleMetadata } from './role-recommender.js';
-
-const logger = getGlobalLogger();
 
 export const CUSTOM_ROLE_ID_PATTERN = /^custom-[a-z0-9-]{2,46}$/;
 export const CUSTOM_ROLE_CATEGORY = 'custom';
@@ -34,6 +32,7 @@ export interface CustomRoleRecord extends CustomRoleInput {
   category: typeof CUSTOM_ROLE_CATEGORY;
   created_at: string;
   updated_at: string;
+  origin?: 'operator' | 'agent';
 }
 
 interface CustomRoleRegistry {
@@ -87,19 +86,12 @@ export class CustomRoleStore {
   }
 
   private loadRegistry(): CustomRoleRegistry {
-    try {
-      if (!existsSync(this.registryFile)) {
-        return { version: '1.0.0', roles: {} };
-      }
-      const parsed = JSON.parse(readFileSync(this.registryFile, 'utf-8')) as CustomRoleRegistry;
-      return {
-        version: parsed.version || '1.0.0',
-        roles: parsed.roles || {},
-      };
-    } catch (error) {
-      logger.error('[CustomRoleStore] Failed to load registry:', error);
-      return { version: '1.0.0', roles: {} };
-    }
+    const existing = readJsonFile<CustomRoleRegistry>(this.registryFile);
+    if (!existing) return { version: '1.0.0', roles: {} };
+    return {
+      version: existing.version || '1.0.0',
+      roles: existing.roles || {},
+    };
   }
 
   private saveRegistry(): void {
@@ -134,6 +126,7 @@ export class CustomRoleStore {
       recommended_for_triggers: input.recommended_for_triggers || [],
       created_at: existing?.created_at || now,
       updated_at: now,
+      origin: existing?.origin || 'agent',
     };
 
     this.registry.roles[input.id] = record;
@@ -157,7 +150,7 @@ export class CustomRoleStore {
       category: CUSTOM_ROLE_CATEGORY,
       description: record.description,
       tags: record.tags || [],
-      author: 'user',
+      author: record.origin === 'operator' ? 'user' : 'agent',
       version: '1.0.0',
       filePath: `~/.puax/custom-roles.json#${record.id}`,
       triggerConditions: record.trigger_conditions || [],

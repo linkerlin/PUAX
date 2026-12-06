@@ -12,6 +12,7 @@ const SetArenaInputSchema = z.object({
   scarce_badge: z.string().optional().describe('稀缺认可条件，默认连败后独立验证'),
   public_scoreboard: z.boolean().optional(),
   clear: z.boolean().optional().describe('拆除处境'),
+  session_id: z.string().optional().describe('会话作用域；缺省 global，仅 public_scoreboard=true 时跨会话共享'),
 });
 
 export const puaxSetArenaTool = {
@@ -21,8 +22,9 @@ export const puaxSetArenaTool = {
   inputSchema: SetArenaInputSchema,
   handler: (args: z.infer<typeof SetArenaInputSchema>) => {
     usageStatsCollector.recordToolCall('puax_set_arena');
+    const scope = args.session_id ? `session:${args.session_id}` : 'global';
     if (args.clear) {
-      arenaStore.clear();
+      arenaStore.clear(scope);
       return { cleared: true, injection: '' };
     }
     const config = arenaStore.set({
@@ -30,7 +32,7 @@ export const puaxSetArenaTool = {
       audience: args.audience,
       scarce_badge: args.scarce_badge,
       public_scoreboard: args.public_scoreboard,
-    });
+    }, scope);
     return {
       arena: config,
       injection: arenaStore.compileInjection(config),

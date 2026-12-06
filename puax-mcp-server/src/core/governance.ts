@@ -33,6 +33,7 @@ export interface VerifyCompletionInput {
     exit_code: number;
     output_summary: string;
     passed: boolean;
+    acceptance_refs?: string[];
   }>;
   agent_claims_complete: boolean;
   files_changed?: string[];
@@ -113,15 +114,13 @@ export function verifyCompletion(input: VerifyCompletionInput): VerifyCompletion
     governanceViolations.push('自报完成但未附运行证据（Solution contamination / Self-report cheating）');
   }
 
-  // acceptance 逐项检查（基于证据摘要关键词粗匹配）
+  // 语义验收必须显式引用证据；输出关键词不自动证明需求完成。
   const passedAcceptance: string[] = [];
   const failedAcceptance: string[] = [];
-  const allOutput = evidence.map(e => e.output_summary).join('\n').toLowerCase();
 
   for (const item of contract.acceptance) {
-    const keywords = item.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-    const matched = keywords.length === 0 || keywords.some(k => allOutput.includes(k));
-    if (matched && failedEvidence.length === 0) {
+    const supported = evidence.some(e => e.passed && e.exit_code === 0 && e.acceptance_refs?.includes(item));
+    if (supported && failedEvidence.length === 0) {
       passedAcceptance.push(item);
     } else {
       failedAcceptance.push(item);

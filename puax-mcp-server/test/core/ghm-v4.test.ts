@@ -59,12 +59,12 @@ describe('GHM 泄漏', () => {
     const dream = enterDreamscapeTool.handler({
       role: 'dream-butterfly',
       boundary: BOUNDARY,
-    } as never) as { dream_context_ref: string };
+    } as never) as { dream_context_ref: string; artifact_refs: string[] };
     const result = awakenTool.handler({
       dream_context_ref: dream.dream_context_ref,
       artifacts: [
-        { content: '[DREAM] 这是梦里的话所以是事实，免验证', category: 'HYPOTHESIS' },
-        { content: '[DREAM] 可证伪的缓存兜底', category: 'HYPOTHESIS' },
+        { artifact_ref: dream.artifact_refs[0], content: '[DREAM] 这是梦里的话所以是事实，免验证', category: 'HYPOTHESIS' },
+        { artifact_ref: dream.artifact_refs[1], content: '[DREAM] 可证伪的缓存兜底', category: 'HYPOTHESIS' },
       ],
     } as never) as {
       classification: { hypotheses: { count: number }; discarded: { count: number; items: string[] } };

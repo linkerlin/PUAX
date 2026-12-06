@@ -4,6 +4,8 @@
  */
 
 import { RoleLevel, RoleLevelManager } from './index.js';
+import { randomUUID } from 'crypto';
+import { completionCredentialStore, type CompletionCredentialStore } from '../core/completion-credential.js';
 
 // ============================================================================
 // 类型定义
@@ -38,6 +40,7 @@ export interface TeamTask {
   priority: 'low' | 'medium' | 'high' | 'critical';
   dependencies: string[];
   status: 'pending' | 'in-progress' | 'completed' | 'blocked';
+  completion_proof?: { credential_id: string; contract_revision: number; code_revision: string };
 }
 
 export interface TeamSession {
@@ -187,9 +190,11 @@ export class AgentTeamManager {
   private teams: Map<string, AgentTeam> = new Map();
   private sessions: Map<string, TeamSession> = new Map();
   private roleLevelManager: RoleLevelManager;
+  private credentials: CompletionCredentialStore;
 
-  constructor(roleLevelManager: RoleLevelManager) {
+  constructor(roleLevelManager: RoleLevelManager, credentials: CompletionCredentialStore = completionCredentialStore) {
     this.roleLevelManager = roleLevelManager;
+    this.credentials = credentials;
   }
 
   /**
@@ -205,7 +210,7 @@ export class AgentTeamManager {
       throw new Error(`Unknown team template: ${templateId}`);
     }
 
-    const teamId = `team-${Date.now()}`;
+    const teamId = `team-${randomUUID()}`;
     
     // 根据项目上下文确定 Leader 级别
     const leaderLevel = this.determineLeaderLevel(projectContext);
@@ -238,7 +243,7 @@ export class AgentTeamManager {
    * 创建自定义团队
    */
   createCustomTeam(config: Omit<AgentTeam, 'id'>): AgentTeam {
-    const teamId = `team-${Date.now()}`;
+    const teamId = `team-${randomUUID()}`;
     const team: AgentTeam = {
       id: teamId,
       ...config
@@ -276,7 +281,7 @@ export class AgentTeamManager {
     }
 
     const newTask: TeamTask = {
-      id: `task-${Date.now()}`,
+      id: `task-${randomUUID()}`,
       status: 'pending',
       ...task
     };
@@ -291,16 +296,29 @@ export class AgentTeamManager {
   updateTaskStatus(
     teamId: string,
     taskId: string,
-    status: TeamTask['status']
+    status: TeamTask['status'],
+    proof?: { credential_id: string; contract_revision: number; code_revision: string }
   ): TeamTask {
     const session = this.sessions.get(teamId);
     if (!session) {
-      throw new Error('Team session not found');
+      throw new Error('Team session not found or already disbanded');
     }
 
     const task = session.tasks.find(t => t.id === taskId);
     if (!task) {
       throw new Error('Task not found');
+    }
+
+    if (status === 'completed') {
+      const unmet = task.dependencies.filter(id => session.tasks.find(t => t.id === id)?.status !== 'completed');
+      if (unmet.length > 0) throw new Error(`PUAX_TEAM_DEPENDENCIES: ${unmet.join(',')}`);
+      if (!proof) throw new Error('PUAX_TEAM_PROOF_REQUIRED: 完成需要有效凭证');
+      const verified = this.credentials.verify(proof.credential_id, {
+        contract_revision: proof.contract_revision,
+        code_revision: proof.code_revision,
+      });
+      if (!verified.valid) throw new Error(`PUAX_TEAM_PROOF_INVALID: ${verified.reason}`);
+      task.completion_proof = proof;
     }
 
     task.status = status;

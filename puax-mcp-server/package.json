@@ -11,6 +11,10 @@
     "./thin-prompt": "./build/core/thin-prompt.js",
     "./hook-cli": "./build/cli/hook-cli.js",
     "./hookd": "./build/cli/hookd.js",
+    "./outcome-settlement": "./build/core/outcome-settlement.js",
+    "./contract-store": "./build/core/contract-store.js",
+    "./trusted-verifier": "./build/core/trusted-verifier.js",
+    "./host-setup": "./build/core/host-setup.js",
     "./build/*": "./build/*",
     "./package.json": "./package.json"
   },
@@ -44,7 +48,9 @@
     "format": "prettier --write src/**/*.ts",
     "format:check": "prettier --check src/**/*.ts",
     "typecheck": "tsc --noEmit",
-    "validate": "npm run lint && npm run typecheck && npm test",
+    "validate": "npm run lint && npm run typecheck && npm run check:claims && npm run check:state-writes && npm test",
+    "check:claims": "node scripts/check-claims.js",
+    "check:state-writes": "node scripts/check-state-writes.js",
     "validate:metadata": "node scripts/validate-metadata.js",
     "test:evals": "jest test/evals",
     "postinstall": "echo \"Run 'npx puax-mcp-server' to start the server\""

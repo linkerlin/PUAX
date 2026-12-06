@@ -138,7 +138,7 @@ function scanSkills() {
     const skillFile = path.join(SKILLS_DIR, categoryDir, 'SKILL.md');
     if (!fs.existsSync(skillFile)) continue;
 
-    const content = fs.readFileSync(skillFile, 'utf-8');
+    const content = fs.readFileSync(skillFile, 'utf-8').replace(/\r\n/g, '\n');
     const frontmatter = parseYAMLFrontmatter(content);
     if (!frontmatter) continue;
 

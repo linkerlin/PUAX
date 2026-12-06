@@ -16,6 +16,8 @@ export interface SolutionProof {
   total: number;
   rounds?: number;
   key_command?: string;
+  outcome_id?: string;
+  source?: 'runtime_executed' | 'trusted_attestation' | 'agent_supplied' | 'unknown';
 }
 
 const MAX_READ = 200;
@@ -39,6 +41,27 @@ export class ProofStore {
     return full;
   }
 
+  appendTrustedOutcome(proof: Omit<SolutionProof, 'ts' | 'source'> & { ts?: string; outcome_id: string; source?: 'runtime_executed' | 'trusted_attestation' }): SolutionProof {
+    const existing = this.findOutcome(proof.outcome_id);
+    if (existing) return existing;
+    return this.append({ ...proof, source: proof.source || 'runtime_executed' });
+  }
+
+  private findOutcome(outcomeId: string): SolutionProof | null {
+    const file = proofPath(this.baseDir);
+    if (!existsSync(file)) return null;
+    const lines = readFileSync(file, 'utf-8').split('\n').filter(Boolean).reverse();
+    for (const line of lines) {
+      try {
+        const proof = JSON.parse(line) as SolutionProof;
+        if (proof.outcome_id === outcomeId) return proof;
+      } catch {
+        // 保留损坏行，继续查找其他有效凭证。
+      }
+    }
+    return null;
+  }
+
   readRecent(n = 20): SolutionProof[] {
     const file = proofPath(this.baseDir);
     if (!existsSync(file)) return [];
@@ -58,7 +81,7 @@ export class ProofStore {
   latestForRole(role: string): SolutionProof | null {
     const recent = this.readRecent(MAX_READ);
     for (let i = recent.length - 1; i >= 0; i--) {
-      if (recent[i].role === role) return recent[i];
+      if (recent[i].role === role && (recent[i].source === 'runtime_executed' || recent[i].source === 'trusted_attestation')) return recent[i];
     }
     return null;
   }

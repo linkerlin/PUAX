@@ -40,7 +40,7 @@ describe('v3.4 core modules', () => {
       const result = engine.recordSessionEnd({
         pua_effects: ['诊断先行', '跑测试', '主动搜索', '信心门控', '换思路'],
         success: true,
-      });
+      }, { trusted: true });
       expect(result.exceeded_baseline).toBe(true);
     });
   });
@@ -81,7 +81,7 @@ describe('v3.4 core modules', () => {
       });
       const result = verifyCompletion({
         contract,
-        evidence: [{ command: 'npm test', exit_code: 0, output_summary: 'all tests passed bug fixed', passed: true }],
+        evidence: [{ command: 'npm test', exit_code: 0, output_summary: 'all tests passed bug fixed', passed: true, acceptance_refs: ['bug 已修'] }],
         agent_claims_complete: true,
       });
       expect(result.verifier_status).toBe('pass');

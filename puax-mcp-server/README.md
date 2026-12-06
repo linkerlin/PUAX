@@ -36,6 +36,11 @@
 | Windsurf | `~/.codeium/windsurf/mcp_config.json` |
 
 ```bash
+npx puax-mcp-server setup --dry-run
+npx puax-mcp-server setup --yes
+npx puax-mcp-server status
+npx puax-mcp-server rollback
+npx puax-mcp-server uninstall
 npx puax-mcp-server --version
 npx puax-mcp-server --stdio
 npx puax-mcp-server --export=cursor --output=./.cursor/rules
@@ -81,7 +86,7 @@ v4 默认请走 `puax_tick`。下列为完整清单（含兼容别名）。
 | `puax_check_diagnosis` | 诊断块合规检查 |
 | `puax_confidence_check` | 6 步信心门控 |
 | `puax_define_contract` | Task Contract |
-| `puax_verify_completion` | 独立完成验证 |
+| `puax_verify_completion` | 对调用方证据作候选判定；可信完成使用 `verify-run` |
 | `puax_quality_compass` | Quality Compass 5 问 |
 
 ### 会话、压力、进化（9）
@@ -90,7 +95,7 @@ v4 默认请走 `puax_tick`。下列为完整清单（含兼容别名）。
 |------|------|
 | `puax_start_session` / `puax_end_session` / `puax_get_session_state` / `puax_reset_session` | 会话生命周期 |
 | `puax_get_pressure_level` | 当前压力等级 L0–L4 |
-| `puax_handle_breakthrough` | 突破降压 |
+| `puax_handle_breakthrough` | 提交未核验突破提议；可信验证通过后统一结算降压 |
 | `puax_update_reasoning_state` | Compaction 推理状态 |
 | `puax_get_evolution_baseline` / `puax_record_evolution` | 自进化基线 |
 

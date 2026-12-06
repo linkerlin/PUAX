@@ -12,11 +12,14 @@
  * src/hooks/state-manager.ts 为兼容转出口。
  */
 
-import { readFileSync, existsSync, mkdirSync, appendFileSync } from 'fs';
+import { readFileSync, existsSync, mkdirSync, appendFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { getGlobalLogger } from '../utils/logger.js';
 import { getPuaxHome } from '../utils/storage-paths.js';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
+import { readJsonFile } from '../utils/json-store.js';
+import { StateConflictError, withFileLock } from '../utils/file-lock.js';
+import { createHash } from 'crypto';
 
 const logger = getGlobalLogger();
 
@@ -26,10 +29,14 @@ const logger = getGlobalLogger();
 
 export interface SessionState {
   sessionId: string;
+  revision: number;
+  lifecycle: 'active' | 'stopped' | 'expired';
+  stoppedAt?: string;
   startTime: number;
   lastActivity: number;
   pressureLevel: number;  // L0-L4
   failureCount: number;
+  lastFailureAt?: number;
   triggerCount: number;
   activeRole?: string;
   currentFlavor?: string;
@@ -93,6 +100,7 @@ export class StateManager {
   private readonly feedbackFile: string;
   private readonly journalFile: string;
   private inMemoryCache: Map<string, SessionState> = new Map();
+  private stateFingerprint: string | null | undefined;
 
   constructor(customDir?: string) {
     this.baseDir = customDir || getPuaxHome();
@@ -118,7 +126,27 @@ export class StateManager {
   /**
    * 获取或创建会话状态
    */
+  private fingerprint(): string | null {
+    try {
+      const stat = statSync(this.stateFile);
+      const content = readFileSync(this.stateFile, 'utf-8');
+      return `${stat.size}:${createHash('sha256').update(content).digest('hex')}`;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  private refreshCacheIfChanged(): void {
+    const current = this.fingerprint();
+    if (current !== this.stateFingerprint) {
+      this.inMemoryCache.clear();
+      this.stateFingerprint = current;
+    }
+  }
+
   getSessionState(sessionId: string): SessionState {
+    this.refreshCacheIfChanged();
     // 先检查内存缓存
     if (this.inMemoryCache.has(sessionId)) {
       return this.inMemoryCache.get(sessionId)!;
@@ -129,8 +157,7 @@ export class StateManager {
     let state = allStates[sessionId];
 
     if (!state) {
-      state = this.createInitialState(sessionId);
-      this.saveSessionState(state);
+      state = this.mutateSessionState(sessionId, () => undefined);
     }
 
     // 更新最后活动时间
@@ -140,30 +167,83 @@ export class StateManager {
     return state;
   }
 
+  private mutateSessionState(sessionId: string, mutate: (state: SessionState) => void): SessionState {
+    return withFileLock(this.stateFile, () => {
+      const allStates = this.loadAllSessionStates();
+      const state = allStates[sessionId] || this.createInitialState(sessionId);
+      mutate(state);
+      state.lastActivity = Date.now();
+      state.revision = (state.revision ?? 0) + 1;
+      allStates[sessionId] = state;
+      atomicWriteFileSync(this.stateFile, JSON.stringify(allStates, null, 2));
+      this.stateFingerprint = this.fingerprint();
+      this.inMemoryCache.set(sessionId, state);
+      return state;
+    });
+  }
+
   /**
    * 保存会话状态
    */
   saveSessionState(state: SessionState): void {
-    state.lastActivity = Date.now();
-    this.inMemoryCache.set(state.sessionId, state);
-
-    const allStates = this.loadAllSessionStates();
-    allStates[state.sessionId] = state;
-
-    try {
+    withFileLock(this.stateFile, () => {
+      const allStates = this.loadAllSessionStates();
+      const current = allStates[state.sessionId];
+      const expectedRevision = state.revision ?? 0;
+      if (current && (current.revision ?? 0) !== expectedRevision) {
+        throw new StateConflictError(`PUAX_STATE_CONFLICT: ${state.sessionId} revision ${expectedRevision} 已过期`);
+      }
+      if (!current && expectedRevision > 0) {
+        throw new StateConflictError(`PUAX_STATE_CONFLICT: ${state.sessionId} 已被清除`);
+      }
+      state.lastActivity = Date.now();
+      state.revision = expectedRevision + 1;
+      allStates[state.sessionId] = state;
       atomicWriteFileSync(this.stateFile, JSON.stringify(allStates, null, 2));
-    } catch (error) {
-      logger.error('[StateManager] Failed to save session state:', error);
-    }
+      this.stateFingerprint = this.fingerprint();
+      this.inMemoryCache.set(state.sessionId, state);
+    });
   }
 
   /**
    * 更新会话状态
    */
   updateSessionState(sessionId: string, updates: Partial<SessionState>): void {
+    this.mutateSessionState(sessionId, state => Object.assign(state, updates));
+  }
+
+  stopSession(sessionId: string): SessionState {
     const state = this.getSessionState(sessionId);
-    Object.assign(state, updates);
-    this.saveSessionState(state);
+    if (state.lifecycle === 'stopped') return state;
+    this.mutateSessionState(sessionId, current => {
+      current.lifecycle = 'stopped';
+      current.stoppedAt = new Date().toISOString();
+    });
+    return this.getSessionState(sessionId);
+  }
+
+  resumeSession(sessionId: string): SessionState {
+    const state = this.getSessionState(sessionId);
+    if (state.lifecycle === 'expired') throw new Error(`PUAX_SESSION_EXPIRED: ${sessionId}`);
+    if (state.lifecycle === 'active') return state;
+    this.mutateSessionState(sessionId, current => {
+      current.lifecycle = 'active';
+      delete current.stoppedAt;
+    });
+    return this.getSessionState(sessionId);
+  }
+
+  restoreSessionState(snapshot: SessionState): SessionState {
+    return withFileLock(this.stateFile, () => {
+      const allStates = this.loadAllSessionStates();
+      const currentRevision = allStates[snapshot.sessionId]?.revision ?? snapshot.revision;
+      const restored: SessionState = { ...snapshot, revision: currentRevision + 1, lastActivity: Date.now() };
+      allStates[snapshot.sessionId] = restored;
+      atomicWriteFileSync(this.stateFile, JSON.stringify(allStates, null, 2));
+      this.stateFingerprint = this.fingerprint();
+      this.inMemoryCache.set(snapshot.sessionId, restored);
+      return restored;
+    });
   }
 
   /**
@@ -176,6 +256,7 @@ export class StateManager {
 
     try {
       atomicWriteFileSync(this.stateFile, JSON.stringify(allStates, null, 2));
+      this.stateFingerprint = this.fingerprint();
     } catch (error) {
       logger.error('[StateManager] Failed to clear session state:', error);
     }
@@ -184,6 +265,8 @@ export class StateManager {
   private createInitialState(sessionId: string): SessionState {
     return {
       sessionId,
+      revision: 0,
+      lifecycle: 'active',
       startTime: Date.now(),
       lastActivity: Date.now(),
       pressureLevel: 0,
@@ -210,20 +293,12 @@ export class StateManager {
   }
 
   private loadAllSessionStates(): Record<string, SessionState> {
-    try {
-      if (existsSync(this.stateFile)) {
-        const content = readFileSync(this.stateFile, 'utf-8');
-        const raw = JSON.parse(content) as Record<string, Partial<SessionState> & { sessionId: string }>;
-        const normalized: Record<string, SessionState> = {};
-        for (const [id, state] of Object.entries(raw)) {
-          normalized[id] = this.normalizeState({ ...state, sessionId: id });
-        }
-        return normalized;
-      }
-    } catch (error) {
-      logger.error('[StateManager] Failed to load session states:', error);
+    const raw = readJsonFile<Record<string, Partial<SessionState> & { sessionId: string }>>(this.stateFile) || {};
+    const normalized: Record<string, SessionState> = {};
+    for (const [id, state] of Object.entries(raw)) {
+      normalized[id] = this.normalizeState({ ...state, sessionId: id });
     }
-    return {};
+    return normalized;
   }
 
   // ============================================================================
@@ -234,26 +309,21 @@ export class StateManager {
    * 记录失败
    */
   recordFailure(sessionId: string, errorMessage: string, toolName?: string): number {
-    const state = this.getSessionState(sessionId);
-    state.failureCount++;
-    this.saveSessionState(state);
-
-    // 记录失败详情
-    const failures = this.loadFailures();
-    failures.push({
-      timestamp: Date.now(),
-      sessionId,
-      errorMessage,
-      toolName
+    const state = this.mutateSessionState(sessionId, current => {
+      current.failureCount++;
+      current.lastFailureAt = Date.now();
     });
 
-    // 只保留最近100条
-    const recentFailures = failures.slice(-100);
-    try {
-      atomicWriteFileSync(this.failureFile, JSON.stringify(recentFailures, null, 2));
-    } catch (error) {
-      logger.error('[StateManager] Failed to save failure record:', error);
-    }
+    withFileLock(this.failureFile, () => {
+      const failures = this.loadFailures();
+      failures.push({
+        timestamp: Date.now(),
+        sessionId,
+        errorMessage,
+        toolName
+      });
+      atomicWriteFileSync(this.failureFile, JSON.stringify(failures.slice(-100), null, 2));
+    });
 
     return state.failureCount;
   }
@@ -282,15 +352,7 @@ export class StateManager {
   }
 
   private loadFailures(): FailureRecord[] {
-    try {
-      if (existsSync(this.failureFile)) {
-        const content = readFileSync(this.failureFile, 'utf-8');
-        return JSON.parse(content) as FailureRecord[];
-      }
-    } catch (error) {
-      logger.error('[StateManager] Failed to load failures:', error);
-    }
-    return [];
+    return readJsonFile<FailureRecord[]>(this.failureFile) || [];
   }
 
   // ============================================================================
@@ -301,29 +363,23 @@ export class StateManager {
    * 记录触发事件
    */
   recordTrigger(sessionId: string, triggerType: string, confidence: number, roleId: string, pressureLevel: number): void {
-    const state = this.getSessionState(sessionId);
-    state.triggerCount++;
-    state.lastTriggerTime = Date.now();
-    this.saveSessionState(state);
-
-    // 记录触发历史
-    const triggers = this.loadTriggers();
-    triggers.push({
-      timestamp: Date.now(),
-      sessionId,
-      triggerType,
-      confidence,
-      roleId,
-      pressureLevel
+    this.mutateSessionState(sessionId, current => {
+      current.triggerCount++;
+      current.lastTriggerTime = Date.now();
     });
 
-    // 只保留最近200条
-    const recentTriggers = triggers.slice(-200);
-    try {
-      atomicWriteFileSync(this.triggerFile, JSON.stringify(recentTriggers, null, 2));
-    } catch (error) {
-      logger.error('[StateManager] Failed to save trigger record:', error);
-    }
+    withFileLock(this.triggerFile, () => {
+      const triggers = this.loadTriggers();
+      triggers.push({
+        timestamp: Date.now(),
+        sessionId,
+        triggerType,
+        confidence,
+        roleId,
+        pressureLevel
+      });
+      atomicWriteFileSync(this.triggerFile, JSON.stringify(triggers.slice(-200), null, 2));
+    });
   }
 
   /**
@@ -335,15 +391,7 @@ export class StateManager {
   }
 
   private loadTriggers(): TriggerRecord[] {
-    try {
-      if (existsSync(this.triggerFile)) {
-        const content = readFileSync(this.triggerFile, 'utf-8');
-        return JSON.parse(content) as TriggerRecord[];
-      }
-    } catch (error) {
-      logger.error('[StateManager] Failed to load triggers:', error);
-    }
-    return [];
+    return readJsonFile<TriggerRecord[]>(this.triggerFile) || [];
   }
 
   // ============================================================================
@@ -516,15 +564,7 @@ ${entry.keyContext || 'N/A'}
   }
 
   private loadFeedback(): FeedbackRecord[] {
-    try {
-      if (existsSync(this.feedbackFile)) {
-        const content = readFileSync(this.feedbackFile, 'utf-8');
-        return JSON.parse(content) as FeedbackRecord[];
-      }
-    } catch (error) {
-      logger.error('[StateManager] Failed to load feedback:', error);
-    }
-    return [];
+    return readJsonFile<FeedbackRecord[]>(this.feedbackFile) || [];
   }
 
   // ============================================================================
@@ -642,6 +682,7 @@ ${entry.keyContext || 'N/A'}
 
     try {
       atomicWriteFileSync(this.stateFile, JSON.stringify(allStates, null, 2));
+      this.stateFingerprint = this.fingerprint();
     } catch (error) {
       logger.error('[StateManager] Failed to cleanup sessions:', error);
     }

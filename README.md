@@ -1,4 +1,4 @@
-# PUAX — AI Agent 激励系统
+# PUAX — 易用性居首的可证明 Agent 心智运行时
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-4.4.4-blue.svg" alt="Version">
@@ -20,7 +20,9 @@
 
 ## 什么是 PUAX？
 
-PUAX 4.3 是面向 AI Agent 的**心智运行时**。角色只是口音；真正的产品是三件原语：
+PUAX 4.4.4 是面向 AI Agent 的**可证明心智运行时**。角色只是口音；真正的产品是处境、闸门、梦，以及支撑它们的可信状态、证据与恢复协议。
+
+> **首要目标是易用性**：一条命令接入，Agent 零显式 PUAX 调用，首轮真实介入，错误可行动，迁移可回滚，退出可卸载。正确性、安全、证据与隐私是不可让渡的底线。
 
 | 原语 | 说明 |
 |------|------|
@@ -38,11 +40,16 @@ PUAX 4.3 是面向 AI Agent 的**心智运行时**。角色只是口音；真正
 | **Python 零依赖 AMP SDK** | 官方单文件 SDK，支持 LangGraph StateGraph 节点拦截装饰器、AutoGen 工具看门狗与离线 Thin Prompt 编译 |
 | **混合触发检测** | YAML 正则 + TF-IDF/子串语义（paraphrase 可命中） |
 | **智能角色推荐** | 59 内置角色 + 自定义角色，多维度评分 + `score_explanation` |
-| **结局驱动路由闭环** | 独立验证 `verify_completion` 与突破回写实绩，废除静态先验终身制 |
+| **结局驱动路由闭环** | 可信 `verify-run` 统一结算战绩、信任、段位与证明；Agent 自报只形成提议 |
 | **碳基防御盾 (Shield)** | MCP `puax_audit_manipulation` + CLI `shield`：只识别，不施放。自然人外延暂缓 |
 | **AMB 多模型基准** | 12 场景 × 5 主流模型 Profile 离线模拟矩阵（数值为硬编码演练值，非实测；真实战力以 `amb-live` 实测为准） |
-| **宿主医生一键挂载** | `npx puax doctor --fix` 同步探测并覆盖 10 大主流宿主（Cursor, Claude Code, Windsurf, Trae 等）注入原生钩子 |
-| **GHM 导引幻梦法** | 驭幻觉发散引擎：庄周八梦角色 + 入梦/醒梦/收敛审计三工具 |
+| **事务式一键挂载** | `npx puax setup` 写前计划、自动备份、幂等挂载；支持 `rollback` / `uninstall` |
+| **心智事务内核** | Canonical Event、`event_id` 幂等、revision/CAS、跨进程锁、显式停止与恢复 |
+| **可信完成凭证** | 合同与代码 revision、证据来源、命令输出哈希、stale/revoke；Agent 不能自证增信 |
+| **状态迁移与诊断** | `state-backup` / `state-restore` 完整性校验与恢复前二次备份；`diagnostic` 默认不存错误正文 |
+| **GHM 导引幻梦法** | 庄周八梦 + 入梦/醒梦/收敛审计；工具签发 artifact 引用，跨梦、伪造和重复引用拒收 |
+| **AMP 双轨协议** | 稳定 AMP 0.1 + 并行 AMP 1.0 draft；TS/Python 消费同一 C0–C3 抽象轨迹 |
+| **TLA+ 反例工程** | 14 个有限模型覆盖增信、合同、会话、压力、存储、梦、注入、团队与挂载；反例可转真实工具回归 |
 | **Hook System** | 会话状态、L0–L4 阶梯升压、突破降压、Compaction 推理保护 |
 | **自进化流水线** | `~/.puax/evolution.json` 跨会话基线、伤疤、段位与命名 Agent 档案 |
 | **11 种大厂风味** | 语气 + 行为约束（非仅修辞） |
@@ -63,11 +70,19 @@ Codex 直接交出了35%的加速方案。
 ## 快速开始
 
 ```bash
-# 宿主健康与 Time-to-First-Pressure (TTF) 诊断
-npx puax-mcp-server doctor
+# 预览安装计划，不写宿主配置
+npx puax-mcp-server setup --dry-run
 
-# 一键为当前项目/环境自动挂载原生 Hook (TTF ≤ 1 轮原生生效)
-npx puax-mcp-server doctor --fix
+# 一条命令完成确认、备份、挂载与自检
+npx puax-mcp-server setup --yes
+
+# 状态、回滚与卸载
+npx puax-mcp-server status
+npx puax-mcp-server rollback
+npx puax-mcp-server uninstall
+
+# 兼容诊断入口
+npx puax-mcp-server doctor
 
 # MCP 客户端（STDIO，推荐）
 npx puax-mcp-server --stdio
@@ -95,6 +110,19 @@ npx puax-mcp-server --list-platforms
 
 详见 [puax-mcp-server/README.md](puax-mcp-server/README.md)。
 
+### 可信验证与结果解释
+
+```bash
+# 操作者定义持久合同；@commands 表示以真实命令结果验收
+npx puax-mcp-server contract define --json='{"feature_id":"demo","intent":"验证测试","acceptance":["@commands"],"verify_commands":["npm test"]}'
+
+# 唯一带权威 activeRole 的活跃会话中可自动关联合同与角色；歧义时显式传 ID
+npx puax-mcp-server verify-run
+npx puax-mcp-server explain
+```
+
+`puax_verify_completion` 对调用方证据只给出候选判断，不推进权威账本。语义验收项若不使用 `@commands`，须由操作者通过 `verify-run --attest=<验收项>` 明确背书。完成凭证在合同或代码 revision 变化后失效，可显式撤销。
+
 ### 其他安装方式
 
 除 MCP 运行时外，PUAX 亦提供以下入口（详见 [distributions/INSTALL.md](distributions/INSTALL.md)）：
@@ -119,14 +147,14 @@ npx puax-mcp-server --list-platforms
 | `puax_confidence_check` | 6 步信心门控 |
 | `puax_switch_on_failure` | 失败模式 → 方法论/角色切换链 |
 | `puax_define_contract` | Task Contract 定义 |
-| `puax_verify_completion` | 独立验证（非 Agent 自评） |
+| `puax_verify_completion` | 对调用方证据作候选判定；可信完成走 CLI `contract define` + `verify-run` |
 
 激活角色时自动注入诊断先行协议（`activate_with_context` / `get_role_with_methodology`）。
 
 ### Hook System 与压力管理
 
-- 状态持久化：`~/.puax/sessions/`
-- 压力 L0–L4，连续失败升级；突破成功后降压（`puax_handle_breakthrough`）
+- 状态持久化：`~/.puax/session-state.json`；事件日志、快照与迁移备份位于 `~/.puax/`
+- 压力 L0–L4，连续失败升级；可信 `verify-run` 通过后降压，未核验突破提议不增信
 - 6 类 Hook 事件：`UserPromptSubmit`、`PostToolUse`、`PreToolUse`、`PreCompact`、`SessionStart`、`Stop`
 - 双模并存：MCP 工具（Agent 自愿）+ **原生 Hook**（v3.11，宿主强制，`puax-mcp-server hook <事件>`）
   - 原生 Hook：SessionStart 注入、PreToolUse 强制拦截（git push / 隐藏文件防作弊）、PostToolUse 失败自动升级
@@ -139,7 +167,7 @@ npx puax-mcp-server --list-platforms
 
 庄周八梦 · GHM 导引幻梦法：坐忘 / 梦蝶 / 混沌 / 鲲鹏 / 秋水 / 庖丁 / 齐物 / 薪火——从认知操控机制逆向工程八术，让 Agent 主动利用受控幻觉进行发散思考与创作创新（详见 [docs/GHM.md](docs/GHM.md)）。
 
-自定义角色：`puax_register_custom_role` → 写入 `~/.puax/custom-roles.json`，自动进入推荐池。
+自定义角色：`puax_register_custom_role` → 写入 `~/.puax/custom-roles.json`，自动进入推荐池。默认注册来源标为 Agent；Thin Prompt 会转义正文中的控制标记并显示未核验来源，正文更新后缓存自动失效。
 
 ### 11 种大厂风味
 
@@ -154,11 +182,22 @@ npx puax-mcp-server --list-platforms
 ### 评测与守门
 
 ```bash
-node evals/run-all.js          # 协议守门（无 LLM，含 TTF / 剧场 / AMB / GHM）
-node evals/test-ttf.js         # Time-to-First-Pressure 冷启动
-cd puax-mcp-server && npm test # 900+ 单元/集成测试
-node evals/benchmark.js        # 性能基准
+cd puax-mcp-server
+npm run build
+npm run validate                # lint + typecheck + claims + 状态写守门 + Jest
+
+cd ..
+node evals/run-all.js           # 32 项协议守门（无 LLM，含 TTF / 剧场 / AMB / GHM）
+node evals/test-ux-cold-start.js
+node evals/test-state-concurrency.js
+node evals/test-outcome-concurrency.js
+node evals/test-process-crash.js
+node evals/test-live-journeys.js
+node formal/run-tlc.js --suite extended
+node evals/scorecard.js
 ```
+
+当前复核基线：**114 个 Jest 套件、1216 项测试通过；根 32/32 守门通过**。TLC 需要 Java 和按 `formal/tla2tools.lock.json` 钉住 SHA-256 的 `tla2tools.jar`；未运行或工具缺失不得计为 PASS。
 
 详见 [evals/README.md](evals/README.md)。
 
@@ -168,17 +207,21 @@ node evals/benchmark.js        # 性能基准
 
 内核保留 MCP 工具 `puax_audit_manipulation` 与 CLI `shield`；不作为面向人类的独立产品。
 
-### AMP 0.1 编排器原生中间件（v4.x+）
+### AMP 0.1 + AMP 1.0 draft 编排器原生中间件（v4.x+）
 
 针对 LangChain、LangGraph、CrewAI、AutoGen 或自定义 Agent 循环，提供纯内存、免 MCP 服务器的中间件（`AmpMiddleware`）：
 - **生命周期挂载**：在 `onPreToolUse`、`onPostToolUse`、`onModelOutput` 原生拦截作弊指令与敷衍收敛；
 - **一行代码接入**：通过 `createLangChainAmpCallback` 直接作为模型回调注入；
 - 详见 [docs/AMP-INTEGRATION.md](docs/AMP-INTEGRATION.md)。
 
+`puax_tick` 同时保留稳定 `amp`（AMP/0.1）与并行 `amp1`（AMP/1.0-draft）。草案增加结构化事件、证据来源、降级状态、生命周期和 revision；C0–C3 公共轨迹由 TypeScript 与 Python 共同消费。草案不等于已发布稳定标准。
+
 ### AMB 多模型矩阵（离线模拟脚手架）
 
 跨三大任务类型（修复 Repair、审查 Review、创造 Create）与 5 大主流模型 Profile（DeepSeek V3, Claude 3.7 Sonnet, GPT-4o, Qwen 2.5 Coder, Llama 3.3 70B）的评测矩阵脚手架。
 **诚实声明**：`evals/multi-model-amb.js` 当前为硬编码模拟演练，不发起真实模型调用，其数值不构成战力结论；真实评测请运行 `evals/amb-live.js --model=<id>`（真实 API 对照，含显著性判定与样本量警示）。
+
+本轮一次真实 DeepSeek `sqlite-lock` 场景结果为 baseline 70 / PUAX 100；这是**单样本初步提升**，不是多模型统计显著性证明。公开记分卡默认把未运行的真实 AMB 标为 `NOT_RUN`。
 - 详见 [docs/AMB.md](docs/AMB.md) 与 `evals/multi-model-amb.js`。
 
 ---
@@ -211,6 +254,10 @@ node evals/benchmark.js        # 性能基准
 | `PUAX_OTEL_ENABLED` | `1` 写入 span 到 `telemetry.jsonl` | 关闭 |
 | `PUAX_OTEL_ENDPOINT` | OTLP/JSON 导出地址（仅环回主机，SSRF 收口；远程经本机 agent 转发） | — |
 | `PUAX_TELEMETRY_DIR` | 遥测文件目录 | `~/.puax` |
+| `PUAX_HOME` | 重定向本地状态、凭证、诊断与迁移目录 | `~/.puax` |
+| `PUAX_ALLOW_OPERATOR_RESET` | `1` 时允许带外操作者复位压力；Agent 参数不能自我授权 | 关闭 |
+| `TLA2TOOLS_JAR` | 指向经锁文件校验的 TLC JAR | 未设置则 TLC 不运行 |
+| `PUAX_AMB_REAL` | `1` 时公开记分卡显式执行真实 AMB 命令 | `NOT_RUN` |
 | `DEEPSEEK_API_KEY` | L4 对照实测（仅 evals） | — |
 
 统计与遥测**不含对话内容**，仅存计数与 span 元数据。
@@ -223,13 +270,15 @@ node evals/benchmark.js        # 性能基准
 PUAX/
 ├── skills/                 # 59 个角色 SKILL.md（shaman- 全留）
 ├── puax-mcp-server/        # MCP 服务器（npm 包 puax-mcp-server）
-├── evals/                  # 行为评测与 L4 对照
+├── evals/                  # 行为评测、UX、并发、真实运行时与 L4 对照
+├── formal/                 # TLA+ 规格、钉版 TLC、公共轨迹与反例转换
 ├── templates/              # 方法论指南（部分 AUTO-GENERATED）
 ├── distributions/          # Claude 插件 / Skills CLI 安装说明
-├── TODO.md                 # 改进计划（v4 当前）
+├── TODO.md                 # 历史改进清单
+├── PLAN.md                 # 当前执行台账：证据、验证与未完成项
 ├── landing/ / web-admin/   # 落地页与本机台
 ├── docs/archive/            # 已冻结文档（3.x 对标账本）
-└── 演进方案.md             # v4.3 → v5.0 演进总纲（现行路线图）
+└── 演进方案.md             # 可证明的硅基心智运行时演进总纲（现行路线图）
 ```
 
 ---
@@ -254,7 +303,9 @@ PUAX/
 | [CHANGELOG](puax-mcp-server/CHANGELOG.md) | 版本变更记录 |
 | [evals/README.md](evals/README.md) | 评测分层与 L4 实测 |
 | [TODO.md](TODO.md) | 改进计划与里程碑 |
-| [演进方案.md](演进方案.md) | **v4.3 → v5.0 演进总纲**（四期行军：固本 / 通脉 / 扩疆 / 立极） |
+| [演进方案.md](演进方案.md) | **可证明的硅基心智运行时演进总纲**（易用性居首 / 状态内核 / 增信与注入溯源 / 形式验证 / 可信证据 / 形式协议 / 受控进化） |
+| [PLAN.md](PLAN.md) | 当前执行台账、验证命令、真实结果与保留项 |
+| [formal/README.md](formal/README.md) | TLA+ 工具链、Current/Target 模型、公共轨迹与反例边界 |
 | [演进方案-3x-冻结.md](docs/archive/演进方案-3x-冻结.md) | 3.x 对标账本（已归档，不作路线图） |
 
 ---
@@ -262,16 +313,27 @@ PUAX/
 ## 开发与测试
 
 ```bash
-cd puax-mcp-server
-npm install && npm run build
-npm test
-npm run validate          # lint + typecheck + test
-node ../evals/run-all.js  # 从仓库根目录执行 32 项协议铁律门禁
+npm --prefix puax-mcp-server install
+npm --prefix puax-mcp-server run build
+npm --prefix puax-mcp-server run validate  # lint + typecheck + 承诺 / 状态写守门 + Jest
+node evals/run-all.js                     # 32 项协议铁律门禁
+node evals/scorecard.js                   # 现跑现看公开验证记分卡
 
-# 真实大模型 API 连通压测与双轨对比评测 (AMB Live)
-node evals/amb-live.js --mock                 # 离线模拟压测（零成本、秒级闭环）
-node evals/amb-live.js --model=deepseek       # 直连 DeepSeek 真实双轨评测
+# AMB Live：mock 仅演练；真实 DeepSeek 需匹配端点与凭据
+node evals/amb-live.js --mock --scenario=sqlite-lock
+node evals/amb-live.js --model=deepseek --base-url=https://api.deepseek.com/v1 --scenario=sqlite-lock
 ```
+
+---
+
+## 当前边界与剩余工作
+
+- Windows 与 Ubuntu WSL 已实际通过构建、UX 和并发验证；macOS 已进入 CI 矩阵，但本轮没有实际 macOS 运行记录。
+- 独立维护者人因研究仍需受试者；自动首值报告不冒充该研究。
+- CLI 的“操作者”来源依赖部署环境，不代表能抵御拥有同一宿主 shell 权限的恶意 Agent。可信执行者身份必须由宿主或外部验证边界继续保证。
+- 单场景 AMB 结果不外推为多模型优势；更多模型、样本和复现仍属后续工作。
+
+完整状态见 [PLAN.md](PLAN.md)。
 
 ---
 

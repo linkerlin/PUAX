@@ -252,6 +252,16 @@ export class PressureSystem {
     return 0;
   }
 
+  applyTimeoutDecay(sessionId: string): boolean {
+    const state = this.stateManager.getSessionState(sessionId);
+    const lastFailure = state.lastFailureAt || state.lastTriggerTime || state.startTime;
+    if (Date.now() - lastFailure < this.config.resetAfterMinutes * 60000) return false;
+    if (state.failureCount === 0 && state.pressureLevel === 0) return false;
+    this.stateManager.resetFailureCount(sessionId);
+    this.stateManager.setPressureLevel(sessionId, 0);
+    return true;
+  }
+
   /**
    * 处理失败事件，返回压力升级结果
    */
@@ -264,6 +274,7 @@ export class PressureSystem {
       currentTask?: string;
     }
   ): EscalationResult {
+    this.applyTimeoutDecay(sessionId);
     // 记录失败
     const failureCount = this.stateManager.recordFailure(sessionId, errorMessage, toolName);
 

@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://puax.net/schemas/amp1-envelope.schema.json",
+  "title": "AMP/1.0-draft Envelope",
+  "type": "object",
+  "required": ["spec", "event", "events", "blocks", "gate", "state", "evidence", "degradation"],
+  "properties": {
+    "spec": { "const": "AMP/1.0-draft" },
+    "event": {
+      "type": "object",
+      "required": ["id", "type", "correlation_id", "source"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 },
+        "causation_id": { "type": ["string", "null"] },
+        "correlation_id": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "events": { "type": "array", "items": { "type": "string" } },
+    "blocks": { "type": "array", "items": { "type": "string" } },
+    "gate": { "enum": ["none", "diagnosis", "confidence", "verify", "pretooluse"] },
+    "state": {
+      "type": "object",
+      "required": ["pressure", "arena", "dream", "happened", "role"],
+      "properties": {
+        "pressure": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "arena": { "type": "boolean" },
+        "dream": { "type": "boolean" },
+        "happened": { "type": "boolean" },
+        "role": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["source", "outcome"],
+      "properties": {
+        "source": { "enum": ["runtime_executed", "trusted_attestation", "agent_supplied", "unknown"] },
+        "outcome": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "degradation": {
+      "type": "object",
+      "required": ["status", "hard_guard_available"],
+      "properties": {
+        "status": { "enum": ["none", "degraded"] },
+        "hard_guard_available": { "type": ["boolean", "null"] }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

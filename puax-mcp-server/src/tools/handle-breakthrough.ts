@@ -1,15 +1,6 @@
 #!/usr/bin/env node
-/**
- * MCP Tool: puax_handle_breakthrough
- * 突破降压 + 方法论沉淀
- */
 
 import { z } from 'zod';
-import { pressureSystem } from '../core/pressure-system.js';
-import { evolutionEngine } from '../core/evolution-engine.js';
-import { stateManager } from '../core/state-manager.js';
-import { outcomeStore } from '../core/outcome-store.js';
-import { namedAgentStore } from '../core/named-agent.js';
 
 const HandleBreakthroughInputSchema = z.object({
   session_id: z.string(),
@@ -23,34 +14,19 @@ const HandleBreakthroughInputSchema = z.object({
 
 export const handleBreakthroughTool = {
   name: 'puax_handle_breakthrough',
-  description: '连续失败≥3 次后成功时触发 [PUAX 突破 ✨] 降压：压力归零、味道认可、方法论沉淀。',
+  description: '提交突破提议。可信突破必须由统一结局结算确认；Agent 自报不能清压、记胜或沉淀可信教训。',
   inputSchema: HandleBreakthroughInputSchema,
 
   handler: (args: z.infer<typeof HandleBreakthroughInputSchema>) => {
-    const result = pressureSystem.handleSuccess(args.session_id, true);
-
-    if (!result?.triggered) {
-      return {
-        triggered: false,
-        message: '未达突破条件（需连续失败≥3 且峰值压力≥L2）。正常成功，无额外降压。',
-      };
-    }
-
-    const state = stateManager.getSessionState(args.session_id);
-    const activeRole = state.activeRole || 'military-warrior';
-    outcomeStore.record(activeRole, true);
-    namedAgentStore.recordCycle(activeRole, true, args.record_lesson?.effective_method);
-
-    if (args.record_lesson) {
-      evolutionEngine.appendBreakthroughLesson(args.record_lesson);
-    }
-
     return {
-      ...result,
-      outcome_recorded: {
-        role: activeRole,
-        success: true,
+      triggered: false,
+      code: 'PUAX_TRUSTED_OUTCOME_REQUIRED',
+      outcome_proposal: {
+        status: 'untrusted',
+        session_id: args.session_id,
+        has_lesson: !!args.record_lesson,
       },
+      message: '突破尚未由可信验证确认。压力、战绩、信任与教训均保持不变；请经可信验证后由统一结局结算处理。',
     };
   },
 };

@@ -17,6 +17,7 @@ import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { promptManager } from '../prompts/index.js';
 import type { ToolResponse } from '../types.js';
 import type { SkillSection } from '../prompts/index.js';
+import { stateManager } from '../core/state-manager.js';
 
 // ============================================================================
 // 工具 Schema 定义
@@ -43,7 +44,8 @@ const SearchSkillsInputSchema = z.object({
 const ActivateSkillInputSchema = z.object({
   skillId: z.string().describe('SKILL ID'),
   task: z.string().optional().describe('任务描述'),
-  customParams: z.record(z.string()).optional().describe('自定义占位符替换')
+  customParams: z.record(z.string()).optional().describe('自定义占位符替换'),
+  session_id: z.string().optional().describe('会话 ID；提供时记录权威角色归属')
 });
 
 const GetCategoriesInputSchema = z.object({});
@@ -67,7 +69,8 @@ const SearchRolesInputSchema = z.object({
 const ActivateRoleInputSchema = z.object({
   roleId: z.string().describe('角色 ID'),
   task: z.string().optional().describe('任务描述'),
-  customParams: z.record(z.string()).optional().describe('自定义占位符替换')
+  customParams: z.record(z.string()).optional().describe('自定义占位符替换'),
+  session_id: z.string().optional().describe('会话 ID；提供时记录权威角色归属')
 });
 
 // ============================================================================
@@ -159,6 +162,7 @@ export const ActivateSkillTool = {
     if (!skillId) throw new McpError(ErrorCode.InvalidParams, 'skillId is required');
     const result = promptManager.activateSkill(skillId, task, customParams);
     if (!result) throw new McpError(ErrorCode.InvalidParams, `Failed to activate skill: ${skillId}`);
+    if (args.session_id) stateManager.updateSessionState(args.session_id, { activeRole: skillId });
     const skill = promptManager.getSkillById(skillId);
     return wrapToolResponse({ success: true,
       skill: { id: skill?.id, name: skill?.name, category: skill?.category, capabilities: skill?.capabilities },
@@ -242,6 +246,7 @@ export const ActivateRoleTool = {
     if (!roleId) throw new McpError(ErrorCode.InvalidParams, 'roleId is required');
     const result = promptManager.activateRole(roleId, task, customParams);
     if (!result) throw new McpError(ErrorCode.InvalidParams, `Failed to activate role: ${roleId}`);
+    if (args.session_id) stateManager.updateSessionState(args.session_id, { activeRole: roleId });
     const role = promptManager.getRoleById(roleId);
     return wrapToolResponse({ success: true,
       role: { id: role?.id, name: role?.name, category: role?.category, capabilities: role?.capabilities },

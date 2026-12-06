@@ -193,12 +193,21 @@ const ResetSessionInputSchema = z.object({
 
 export const resetSessionTool = {
   name: 'puax_reset_session',
-  description: '重置会话状态。用于清除失败计数或压力等级。',
+  description: '操作者复位会话状态。默认拒绝 Agent 自清压力；须由带外环境 PUAX_ALLOW_OPERATOR_RESET=1 明确授权。',
   
   inputSchema: ResetSessionInputSchema,
   
   handler: (args: z.infer<typeof ResetSessionInputSchema>) => {
     try {
+      if (process.env.PUAX_ALLOW_OPERATOR_RESET !== '1') {
+        return {
+          success: false,
+          code: 'PUAX_OPERATOR_RESET_REQUIRED',
+          sessionId: args.sessionId,
+          resetType: args.resetType,
+          message: '会话复位会清除压力与失败状态，须由操作者在进程环境显式设置 PUAX_ALLOW_OPERATOR_RESET=1；Agent 参数不能自我授权。',
+        };
+      }
       const state = stateManager.getSessionState(args.sessionId);
 
       switch (args.resetType) {

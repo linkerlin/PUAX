@@ -182,3 +182,18 @@ curl http://127.0.0.1:2333/v4/amp
 - **兼容承诺**：消费者必须忽略未知字段（`additionalProperties: true`）；`spec` 字段是唯一判别器，未知 `spec` 须整体拒收。
 - **schema 单一来源**：draft-07 schema 即规范；本文件 JSON 示例若与 schema 冲突，以 schema 为准。
 - **升版流程**：schema 变更须经 `amp-schema.test.ts` 守门 + 本节登记变更项 + CHANGELOG 记录。
+
+---
+
+## 7. AMP 1.0 并行草案
+
+`puax_tick` 当前在保留 AMP/0.1 `amp` 字段的同时，增加 `amp1` 草案字段。AMP/0.1 的 schema 与稳定兼容承诺不变。
+
+AMP 1.0 draft 增加：
+
+- 结构化事件：`id`、`type`、`causation_id`、`correlation_id`、`source`；
+- 证据来源与结局提议状态；
+- 显式 `degradation.status`，不再用空结果暗示完整保护；
+- 梦状态来自权威持久状态，建议入梦或文本标记不代表实际入梦。
+
+机器 schema 位于 `schemas/amp1-envelope.schema.json`，真实心跳由 `amp1-schema.test.ts` 守门。相关形式化规格位于 `../formal/specs/`，统一由 `../formal/run-tlc.js` 执行；规格与本文均须在同次发布中更新。该草案尚不等于 AMP 1.0 稳定标准，也不表示 TypeScript / Python 已完成 C0–C3 全量符合性认证。

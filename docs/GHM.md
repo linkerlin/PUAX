@@ -86,7 +86,7 @@ PUAX 既有体系（诊断先行、信心门控、独立验证、防作弊）皆
 GHM 设计经过「创造派 vs 验证派」双 Agent 评审 PK，关键裁决：
 
 1. **标记权归工具层**（验证派）：Agent 自己给自己打 `[DREAM]` 印 = 自评权复辟。故印由 `enter_dreamscape` 注入、`awaken` 校验，缺印产物强制作废，补票无效。
-2. **预算硬顶与配额并行**（两派调和）：`boundary` 必填（objective / max_turns / max_hypotheses / kill_criteria），超限**全部作废**（非宽容收尾）；同时 `min_hypotheses` 配额未满不得唤醒（防敷衍发散）。
+2. **预算硬顶与配额并行**（两派调和）：`boundary` 必填（objective / max_turns / max_hypotheses / kill_criteria），超限**全部作废**（非宽容收尾）；同时 `min_hypotheses` 配额未满仍可随时醒梦，但会告警发散不足（防敷衍且不制造不可退出之梦）。
 3. **审计高精度低召回**（验证派）：`convergence_audit` 宁漏报勿误伤心流，判定疑似时仅注入 **L1 提醒级**信号（复用压力系统分级哲学），不打断工作流；且审计器自带 disclaimer（代理指标非 ground truth）。
 4. **审计只杀重复与空洞，不杀离奇**（创造派）：发散产物被作废的唯一合法理由是重复或空洞，「离奇」不是罪名。
 5. **INSIGHT 禁入事实层**：灵感只可启发，不可充当证据或完成依据。
@@ -106,7 +106,7 @@ GHM 设计经过「创造派 vs 验证派」双 Agent 评审 PK，关键裁决�
     objective: 此次发散要回答什么（必填，梦之锚点）
     max_turns: 梦内轮数硬顶（必填）
     max_hypotheses: 假设数硬顶（默认 8，超限全部作废）
-    min_hypotheses: 最少假设数（默认 3，配额未满不得唤醒）
+    min_hypotheses: 最少假设数（默认 3，配额未满可醒但告警发散不足）
     kill_criteria: 出现何种信号立即中止（必填）
   }
   dream_depth: 1-5（越高先验屏蔽越多，默认 3）
@@ -131,7 +131,7 @@ GHM 设计经过「创造派 vs 验证派」双 Agent 评审 PK，关键裁决�
 强校验:
   - 缺 dream_context_ref → 全部拒收（无印产物不可补票）
   - 产物数 > max_hypotheses → 全部作废
-  - 产物缺 [DREAM] 印 → 该条强制作废（标记权在工具层）
+  - 产物缺 [DREAM] 可读印 → 该条强制作废（仅作格式检查；归属由 dream_context_ref 与工具签发 artifact_ref 验证）
 ```
 
 ### `puax_convergence_audit` — 虚假收敛审计

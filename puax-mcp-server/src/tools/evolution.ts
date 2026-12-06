@@ -43,7 +43,7 @@ const RecordEvolutionInputSchema = z.object({
 
 export const recordEvolutionTool = {
   name: 'puax_record_evolution',
-  description: '会话结束时更新自进化基线。超越基线则刷新标准，低于基线触发退化警告。',
+  description: '提交建议性进化记录。未经可信结局背书时，不更新基线、段位、内化模式或可信教训。',
   inputSchema: RecordEvolutionInputSchema,
 
   handler: (args: z.infer<typeof RecordEvolutionInputSchema>) => {

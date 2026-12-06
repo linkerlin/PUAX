@@ -3,7 +3,7 @@
  * PUAX 行为协议 + 场景评测入口（无需 LLM）
  * 对标 pua evals/test-behavior.sh 的静态守门层
  */
-const { execSync } = require('child_process');
+const { execSync, spawnSync } = require('child_process');
 const { readFileSync, existsSync } = require('fs');
 const { join } = require('path');
 
@@ -151,10 +151,24 @@ run('AMB Live 连通与判分引擎', () => {
 
 run('Python AMP 协议中间件自检', () => {
   const pyDir = join(ROOT, 'distributions/python');
+  let executable;
+  const probeErrors = [];
+  for (const candidate of ['python', 'python3']) {
+    const probe = spawnSync(candidate, ['--version'], { encoding: 'utf-8' });
+    const output = `${probe.stdout || ''}${probe.stderr || ''}`.trim();
+    if (probe.status === 0 && /Python\s+\d+/i.test(output)) {
+      executable = candidate;
+      break;
+    }
+    probeErrors.push(`${candidate}: status=${probe.status} ${output || probe.error?.message || 'not Python'}`);
+  }
+  if (!executable) throw new Error(`没有可用 Python 解释器：${probeErrors.join('；')}`);
   try {
-    execSync('python test_puax_amp.py', { cwd: pyDir, stdio: 'pipe' });
-  } catch {
-    execSync('python3 test_puax_amp.py', { cwd: pyDir, stdio: 'pipe' });
+    execSync(`${executable} -m unittest test_puax_amp.py test_puax_amp1_conformance.py`, { cwd: pyDir, stdio: 'pipe' });
+  } catch (error) {
+    const stdout = error.stdout?.toString() || '';
+    const stderr = error.stderr?.toString() || '';
+    throw new Error(`${executable} 真实测试失败：${error.message}\n${stdout}\n${stderr}`);
   }
 });
 

@@ -1,0 +1,36 @@
+name: AMB Live (explicit opt-in)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 2 * * 1'
+
+jobs:
+  amb-live:
+    if: vars.PUAX_AMB_LIVE == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+          cache: npm
+          cache-dependency-path: puax-mcp-server/package-lock.json
+      - name: Build runtime
+        working-directory: puax-mcp-server
+        run: |
+          npm ci
+          npm run build
+      - name: Run one real AMB scenario
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: node evals/amb-live.js --model=deepseek --base-url=https://api.deepseek.com/v1 --scenario=sqlite-lock --timeout=60000
+      - name: Upload real AMB evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: amb-live-evidence
+          path: |
+            evals/results/amb-live-latest.json
+            evals/results/amb-live-report.md
+          if-no-files-found: warn

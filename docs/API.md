@@ -81,8 +81,8 @@ puax_start_session
 
 | 工具 | 说明 | 主要参数 |
 |------|------|----------|
-| `puax_tick` | 心跳一拍 | `session_id`, `event`, `message` |
-| `puax_set_arena` | 立处境 | `rival`, `audience`, `scarce_badge`, `clear` |
+| `puax_tick` | 心跳一拍 | `session_id`, `event_id`（幂等，可省）, `event`, `message` |
+| `puax_set_arena` | 立处境 | `session_id`（作用域，可省）, `rival`, `audience`, `scarce_badge`, `clear` |
 | `puax_evolve` | 显式进化周期 | `session_id`, `message`, `success` |
 | `puax_thin_prompt` | 薄提示词编译：`full`/`compact`/`minimal` 三档 Token 压缩；`context_budget` 按剩余窗口选档或降档 | `role_id`, `mode?`, `context_budget?` |
 
@@ -124,8 +124,8 @@ puax_start_session
 | `puax_switch_on_failure` | 失败后角色/方法论切换 | `current_role_id`, `failure_mode`, `attempt_count`, `task_type` |
 | `puax_check_diagnosis` | 验证 `[PUAX-DIAGNOSIS]` 块 | `diagnosis_text` |
 | `puax_confidence_check` | 6 步信心门控 | `claims`, `evidence`, `session_id` |
-| `puax_define_contract` | 定义 Task Contract | `intent`, `acceptance`, `forbidden`, `verify_commands` |
-| `puax_verify_completion` | 独立 verifier（非自评） | `contract_id`, `evidence`, `agent_claim` |
+| `puax_define_contract` | 持久化 Agent 候选 Task Contract | `feature_id`, `intent`, `acceptance`, `forbidden`, `verify_commands` |
+| `puax_verify_completion` | 对调用方证据作候选判定，不推进权威账本 | `contract_id`（推荐）或兼容 `contract`, `evidence`, `agent_claims_complete` |
 | `puax_quality_compass` | Quality Compass + Trust + Recovery | `session_id`, `context` |
 
 **`failure_mode` 枚举**（`puax_switch_on_failure`）：`spinning`, `giving_up`, `poor_quality`, `not_searching`, `passive_wait`, `unverified_completion`, `over_complication` 等。
@@ -137,7 +137,7 @@ puax_start_session
 | `puax_start_session` | 启动会话 | `session_id`, `initial_context` |
 | `puax_end_session` | 结束并可选反馈 | `session_id`, `collect_feedback` |
 | `puax_get_session_state` | 查询状态 | `session_id` |
-| `puax_reset_session` | 重置失败/压力 | `session_id` |
+| `puax_reset_session` | 操作者复位失败/压力，默认拒绝 Agent 自清 | `session_id`；进程环境须 `PUAX_ALLOW_OPERATOR_RESET=1` |
 | `puax_get_pressure_level` | L0–L4 压力 | `session_id` |
 
 ### 进化与 Compaction（3）
@@ -152,7 +152,7 @@ puax_start_session
 
 | 工具 | 说明 | 主要参数 |
 |------|------|----------|
-| `puax_handle_breakthrough` | 连续失败≥3 后成功降压 | `session_id` |
+| `puax_handle_breakthrough` | 提交未核验突破提议，不自行清压或记胜 | `session_id` |
 | `puax_orchestrate_team` | Agent Team + `[PUAX-REPORT]` | `action`, `team_id`, `report` |
 | `puax_list_platforms` | 导出平台列表 | — |
 
@@ -192,11 +192,11 @@ puax_start_session
 
 | 工具 | 说明 | 主要参数 |
 |------|------|----------|
-| `puax_enter_dreamscape` | 入梦：注入 `[DREAM]` 协议 + boundary 预算硬顶；`council=true` 走梦议会 | `role`（可省）, `council`, `boundary`, `dream_depth`, `session_id` |
-| `puax_awaken` | 醒梦：产物强制三分类，缺引用或超限全部拒收作废 | `dream_context_ref`, `artifacts[]`（`content` 须含 `[DREAM]` 印 + `category`：HYPOTHESIS/INSIGHT/DISCARDED）, `handover_notes` |
+| `puax_enter_dreamscape` | 入梦：签发 `dream_context_ref` 与一次性 `artifact_refs`，持久化 boundary；`council=true` 走梦议会 | `role`（可省）, `council`, `boundary`, `dream_depth`, `session_id` |
+| `puax_awaken` | 醒梦：消费本梦 `artifact_refs` 并三分类，跨梦 / 重复引用拒收，超限全部作废 | `dream_context_ref`, `artifacts[]`（`artifact_ref` + `content` 含 `[DREAM]` 可读印 + `category`）, `handover_notes` |
 | `puax_convergence_audit` | 虚假收敛审计：高精度低召回，疑似时仅注入 L1 提醒 | `context`, `evidence_sample[]` |
 
-**安全铁律**：标记权在工具层（`[DREAM]` 印不可自补，无印产物强制作废）；HYPOTHESIS 永不自动升格为结论，醒后必经 `puax_confidence_check` + `puax_verify_completion`；INSIGHT 只可启发，禁入事实层；`max_hypotheses` 超限则全部产物作废（非宽容收尾）。详见 [GHM.md](GHM.md)。
+**安全铁律**：结构化 `dream_context_ref` 与工具签发的 `artifact_ref` 验证归属；`[DREAM]` 仅为可读格式标记，不单独承担防伪权限。HYPOTHESIS 永不自动升格为结论，醒后必经可信验证；INSIGHT 只可启发，禁入事实层；`max_hypotheses` 超限全部作废。配额未满仍可随时醒梦，但会告警发散不足。详见 [GHM.md](GHM.md)。
 
 ### Legacy 别名（4）
 
@@ -262,17 +262,26 @@ puax_start_session
 ```json
 // puax_define_contract
 {
+  "feature_id": "api-timeout",
   "intent": "修复 API 连接超时",
   "acceptance": ["curl 200", "集成测试通过"],
   "forbidden": ["跳过 TLS 验证", "硬编码密钥"],
   "verify_commands": ["npm test -- api", "curl -f http://localhost:8080/health"]
 }
 
-// puax_verify_completion
+// puax_verify_completion（候选判断，不推进权威账本）
 {
-  "contract_id": "...",
-  "evidence": ["test log", "curl output"],
-  "agent_claim": "已完成"
+  "contract_id": "api-timeout",
+  "evidence": [
+    {
+      "command": "npm test -- api",
+      "exit_code": 0,
+      "output_summary": "PASS",
+      "passed": true,
+      "acceptance_refs": ["集成测试通过"]
+    }
+  ],
+  "agent_claims_complete": true
 }
 ```
 
@@ -309,8 +318,8 @@ puax_start_session
 {
   "dream_context_ref": "dream-xxxx-xxxxxxxxxxxxxxxx",
   "artifacts": [
-    { "content": "[DREAM] 假设一：DNS 解析随机超时", "category": "HYPOTHESIS" },
-    { "content": "[DREAM] 或许该看连接池耗尽", "category": "INSIGHT" }
+    { "artifact_ref": "artifact-aaaa", "content": "[DREAM] 假设一：DNS 解析随机超时", "category": "HYPOTHESIS" },
+    { "artifact_ref": "artifact-bbbb", "content": "[DREAM] 或许该看连接池耗尽", "category": "INSIGHT" }
   ],
   "handover_notes": "TLS 握手路径未排查"
 }
@@ -337,7 +346,7 @@ puax_start_session
 | L2 | 建议激活角色 + 换视角提示 |
 | L3 | 强制检查清单 + 换抽象层 |
 | L4 | 最高压力 + 换约束 |
-| 突破 | 连续失败≥3 后成功 → `puax_handle_breakthrough` 归零 |
+| 突破 | 可信验证通过 → 统一结局结算并降压；`puax_handle_breakthrough` 只提交提议 |
 
 ### 11 种大厂风味
 

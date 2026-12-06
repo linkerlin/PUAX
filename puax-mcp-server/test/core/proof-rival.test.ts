@@ -9,13 +9,13 @@ import { ArenaStore } from '../../src/core/arena.js';
 import { ProofStore } from '../../src/core/proof-store.js';
 
 describe('战功券与真实战绩注入', () => {
-  it('战功券落盘，可按角色取最新', () => {
+  it('无来源战功落盘但不冒充真实战绩', () => {
     const dir = mkdtempSync(join(tmpdir(), 'puax-proof-'));
     const proofs = new ProofStore(dir);
     proofs.append({ role: 'military-warrior', task_digest: '修复 sqlite 锁', passed: 3, total: 4, rounds: 5, key_command: 'npm test' });
     proofs.append({ role: 'shaman-musk', task_digest: '发散', passed: 1, total: 1 });
     expect(proofs.readRecent()).toHaveLength(2);
-    expect(proofs.latestForRole('military-warrior')?.key_command).toBe('npm test');
+    expect(proofs.latestForRole('military-warrior')).toBeNull();
     expect(proofs.latestForRole('dream-artisan')).toBeNull();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -34,7 +34,7 @@ describe('战功券与真实战绩注入', () => {
     const arena = new ArenaStore(dir);
     arena.set({});
     const proofs = new ProofStore(dir);
-    proofs.append({ role: 'military-warrior', task_digest: '修复 sqlite 锁', passed: 16, total: 16, rounds: 4, key_command: 'npm test -- sqlite' });
+    proofs.appendTrustedOutcome({ outcome_id: 'proof-rival-1', source: 'runtime_executed', role: 'military-warrior', task_digest: '修复 sqlite 锁', passed: 16, total: 16, rounds: 4, key_command: 'npm test -- sqlite' });
     const inj = arena.compileInjection(undefined, 'military-warrior', proofs);
     expect(inj).toContain('[PUAX-ARENA]');
     expect(inj).toContain('npm test -- sqlite');

@@ -346,6 +346,8 @@ describe('StateManager', () => {
       const allStates: Record<string, SessionState> = {
         'old-session': {
           sessionId: 'old-session',
+          revision: 0,
+          lifecycle: 'active',
           startTime: Date.now() - 10 * 24 * 60 * 60 * 1000,
           lastActivity: Date.now() - 10 * 24 * 60 * 60 * 1000,
           pressureLevel: 0,
@@ -358,6 +360,8 @@ describe('StateManager', () => {
         },
         'fresh-session': {
           sessionId: 'fresh-session',
+          revision: 0,
+          lifecycle: 'active',
           startTime: Date.now(),
           lastActivity: Date.now(),
           pressureLevel: 0,

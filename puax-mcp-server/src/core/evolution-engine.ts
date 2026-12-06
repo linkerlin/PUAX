@@ -3,10 +3,11 @@
  * v3.4: ~/.puax/evolution.json 基线追踪 + 段位体系
  */
 
-import { readFileSync, existsSync, mkdirSync } from 'fs';
+import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { getPuaxHome } from '../utils/storage-paths.js';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
+import { readJsonFile } from '../utils/json-store.js';
 import { getGlobalLogger } from '../utils/logger.js';
 
 const logger = getGlobalLogger();
@@ -38,6 +39,7 @@ export interface EvolutionData {
   anti_patterns: Array<{ pattern: string; lesson: string; date: string }>;
   project_memory: Record<string, string[]>;
   effect_session_counts: Record<string, number>;
+  applied_outcomes?: string[];
 }
 
 export interface SessionEvolutionResult {
@@ -49,6 +51,7 @@ export interface SessionEvolutionResult {
   message: string;
   newly_internalized: string[];
   regression_warning: boolean;
+  authority_recorded: boolean;
 }
 
 // ============================================================================
@@ -117,13 +120,8 @@ export class EvolutionEngine {
   }
 
   load(): EvolutionData {
-    try {
-      if (existsSync(this.evolutionFile)) {
-        return JSON.parse(readFileSync(this.evolutionFile, 'utf-8')) as EvolutionData;
-      }
-    } catch (error) {
-      logger.error('[EvolutionEngine] Failed to load:', error);
-    }
+    const existing = readJsonFile<EvolutionData>(this.evolutionFile);
+    if (existing) return existing;
     const initial = this.createInitial();
     this.save(initial);
     return initial;
@@ -171,6 +169,19 @@ export class EvolutionEngine {
     };
   }
 
+  applyOutcome(outcomeId: string, success: boolean): EvolutionData {
+    const data = this.load();
+    data.applied_outcomes ??= [];
+    if (data.applied_outcomes.includes(outcomeId)) return data;
+    data.applied_outcomes.push(outcomeId);
+    data.applied_outcomes = data.applied_outcomes.slice(-1000);
+    data.stats.total_sessions++;
+    if (success) data.stats.successful_sessions++;
+    data.rank = this.calculateRank(data.stats.total_sessions);
+    this.save(data);
+    return data;
+  }
+
   /**
    * 会话结束时更新基线
    */
@@ -181,12 +192,26 @@ export class EvolutionEngine {
     anti_pattern?: { pattern: string; lesson: string };
     project_id?: string;
     project_facts?: string[];
-  }): SessionEvolutionResult {
+  }, options: { trusted?: boolean } = {}): SessionEvolutionResult {
     const data = this.load();
     const count = input.pua_effects.length;
     const baselineCount = data.current_baseline.length;
     const metBaseline = count >= baselineCount;
     const exceeded = count > Math.max(baselineCount, data.stats.peak_pua_effects);
+
+    if (options.trusted !== true) {
+      return {
+        met_baseline: metBaseline,
+        exceeded_baseline: false,
+        pua_effect_count: count,
+        baseline_count: baselineCount,
+        rank: data.rank,
+        message: '未核验自报仅作建议，不写入基线、段位、内化模式或可信教训。',
+        newly_internalized: [],
+        regression_warning: false,
+        authority_recorded: false,
+      };
+    }
 
     data.stats.total_sessions++;
     if (input.success) data.stats.successful_sessions++;
@@ -259,6 +284,7 @@ export class EvolutionEngine {
       message,
       newly_internalized: newlyInternalized,
       regression_warning: !metBaseline,
+      authority_recorded: true,
     };
   }
 

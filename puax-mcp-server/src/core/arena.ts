@@ -1,12 +1,8 @@
-/**
- * 处境原语（Cranmer）：假想对手 + 被看见 + 稀缺徽章。
- * 戏服是调料，处境改先验。
- */
-
-import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'fs';
+import { existsSync, mkdirSync, unlinkSync } from 'fs';
 import { join } from 'path';
 import { getPuaxHome } from '../utils/storage-paths.js';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
+import { readJsonFile } from '../utils/json-store.js';
 import { proofStore, type ProofStore, type SolutionProof } from './proof-store.js';
 
 export interface ArenaConfig {
@@ -15,6 +11,11 @@ export interface ArenaConfig {
   scarce_badge: string;
   public_scoreboard?: boolean;
   set_at: string;
+}
+
+interface ArenaScopes {
+  version: 2;
+  scopes: Record<string, ArenaConfig>;
 }
 
 const DEFAULT_ARENA: Omit<ArenaConfig, 'set_at'> = {
@@ -33,18 +34,20 @@ function arenaFile(dir?: string): string {
 export class ArenaStore {
   constructor(private readonly baseDir?: string) {}
 
-  get(): ArenaConfig | null {
-    const file = arenaFile(this.baseDir);
-    if (!existsSync(file)) return null;
-    try {
-      return JSON.parse(readFileSync(file, 'utf-8')) as ArenaConfig;
-    } catch {
-      return null;
-    }
+  get(scope = 'global'): ArenaConfig | null {
+    return this.readScopes()[scope] || null;
   }
 
-  set(partial: Partial<Omit<ArenaConfig, 'set_at'>>): ArenaConfig {
-    const prev = this.get();
+  getForSession(sessionId: string): ArenaConfig | null {
+    const scoped = this.get(`session:${sessionId}`);
+    if (scoped) return scoped;
+    const shared = this.get('global');
+    return shared?.public_scoreboard ? shared : null;
+  }
+
+  set(partial: Partial<Omit<ArenaConfig, 'set_at'>>, scope = 'global'): ArenaConfig {
+    const scopes = this.readScopes();
+    const prev = scopes[scope];
     const next: ArenaConfig = {
       rival: partial.rival ?? prev?.rival ?? DEFAULT_ARENA.rival,
       audience: partial.audience ?? prev?.audience ?? DEFAULT_ARENA.audience,
@@ -52,13 +55,20 @@ export class ArenaStore {
       public_scoreboard: partial.public_scoreboard ?? prev?.public_scoreboard ?? DEFAULT_ARENA.public_scoreboard,
       set_at: new Date().toISOString(),
     };
-    atomicWriteFileSync(arenaFile(this.baseDir), JSON.stringify(next, null, 2));
+    scopes[scope] = next;
+    this.writeScopes(scopes);
     return next;
   }
 
-  clear(): void {
+  clear(scope = 'global'): void {
     const file = arenaFile(this.baseDir);
-    if (existsSync(file)) unlinkSync(file);
+    const scopes = this.readScopes();
+    delete scopes[scope];
+    if (Object.keys(scopes).length === 0) {
+      if (existsSync(file)) unlinkSync(file);
+      return;
+    }
+    this.writeScopes(scopes);
   }
 
   compileInjection(config?: ArenaConfig | null, role?: string, proofs: ProofStore = proofStore): string {
@@ -74,6 +84,18 @@ export class ArenaStore {
       arena.public_scoreboard ? '排行榜：开启（本机可见）。' : '排行榜：本机会话内。',
       '禁止用流畅叙事冒充完成。证据过闸，才算赢。',
     ].join('\n');
+  }
+
+  private readScopes(): Record<string, ArenaConfig> {
+    const raw = readJsonFile<ArenaScopes | ArenaConfig>(arenaFile(this.baseDir));
+    if (!raw) return {};
+    if ('scopes' in raw) return raw.scopes;
+    return { global: raw };
+  }
+
+  private writeScopes(scopes: Record<string, ArenaConfig>): void {
+    const data: ArenaScopes = { version: 2, scopes };
+    atomicWriteFileSync(arenaFile(this.baseDir), JSON.stringify(data, null, 2));
   }
 }
 

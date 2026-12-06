@@ -28,6 +28,8 @@ export interface OrchestrateTeamRequest {
   session_id?: string;
   report?: {
     role_id: string;
+    task_id?: string;
+    completion_proof?: { credential_id: string; contract_revision: number; code_revision: string };
     status: 'pending' | 'in-progress' | 'blocked' | 'completed';
     findings: string;
     actions_taken: string;
@@ -80,6 +82,13 @@ export function orchestrateTeam(req: OrchestrateTeamRequest): OrchestrateTeamRes
       }
       const pressure = req.session_id ? stateManager.getPressureLevel(req.session_id) : 0;
       const failures = req.session_id ? stateManager.getFailureCount(req.session_id) : 0;
+
+      if (req.report.status === 'completed') {
+        if (!req.report.task_id || !req.report.completion_proof) {
+          return { success: false, action: req.action, message: 'PUAX_TEAM_PROOF_REQUIRED: completed 报告需要 task_id 与 completion_proof' };
+        }
+        agentTeamManager.updateTaskStatus(req.team_id, req.report.task_id, 'completed', req.report.completion_proof);
+      }
 
       const formatted = [
         '[PUAX-REPORT]',

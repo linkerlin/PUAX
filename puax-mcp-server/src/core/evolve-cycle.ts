@@ -24,6 +24,8 @@ import { recordFirstPressure } from './ttf.js';
 import { isDefaultRecommendable, isShamanRole } from './role-kernel.js';
 import { getRoleRecommender } from './service-registry.js';
 import { canonicalPatternKey } from './trigger-patterns.js';
+import { createCanonicalEvent } from './canonical-event.js';
+import { runtimeEventStore } from './runtime-event-store.js';
 
 const logger = getGlobalLogger();
 
@@ -40,6 +42,7 @@ export type TickAction = 'silent' | 'inject' | 'switch' | 'dream_suggest' | 'are
 
 export interface EvolveInput {
   session_id: string;
+  event_id?: string;
   event: TickEvent;
   message?: string;
   tool_name?: string;
@@ -57,6 +60,7 @@ export interface EvolveInput {
 
 export interface EvolveResult {
   cycle_id: string;
+  event_id?: string;
   abort?: string;
   signals: string[];
   strategy: EvolveStrategy;
@@ -72,6 +76,12 @@ export interface EvolveResult {
     self_report: string;
   };
   arena_active: boolean;
+  outcome_proposal?: {
+    status: 'unknown' | 'untrusted';
+    success?: boolean;
+    role_id?: string;
+    reason: string;
+  };
 }
 
 interface CycleProgress {
@@ -79,6 +89,7 @@ interface CycleProgress {
   empty_streak: number;
   last_role?: string;
   last_action?: TickAction;
+  processed_event_ids?: string[];
 }
 
 const COOLDOWN_MS = 4000;
@@ -283,13 +294,13 @@ function decideAction(input: EvolveInput, signals: string[], strategy: EvolveStr
   return 'silent';
 }
 
-function compileInjection(action: TickAction, role: string, reason: string, context_budget?: number): string {
+function compileInjection(action: TickAction, role: string, reason: string, context_budget: number | undefined, sessionId: string): string {
   const thin = compileThinPrompt({ role_id: role, mode: 'compact', context_budget });
   const header = {
     inject: `[PUAX-TICK] 注入角色 ${role}（${reason}）`,
     switch: `[PUAX-TICK] 失败切换 → ${role}（${reason}）`,
     dream_suggest: compileCouncilItinerary(`过早收敛/卡壳。建议入梦：${role}`),
-    arena: arenaStore.compileInjection(undefined, role) || `[PUAX-TICK] 处境待命。调用 puax_set_arena 立对手。`,
+    arena: arenaStore.compileInjection(arenaStore.getForSession(sessionId), role) || `[PUAX-TICK] 处境待命。调用 puax_set_arena 立对手。`,
     gate: `[PUAX-TICK] 闸门。交付前 puax_confidence_check + puax_verify_completion。角色 ${role}。`,
     silent: '',
   }[action];
@@ -303,12 +314,60 @@ function compileInjection(action: TickAction, role: string, reason: string, cont
   return thin.prompt;
 }
 
+export function isProcessedEvent(sessionId: string, eventId: string): boolean {
+  return !!loadProgress(sessionId).processed_event_ids?.includes(eventId);
+}
+
 export function runEvolveCycle(input: EvolveInput): EvolveResult {
   const cycle_id = randomBytes(4).toString('hex');
+  const canonical = createCanonicalEvent({
+    eventId: input.event_id,
+    eventType: input.event,
+    sessionId: input.session_id,
+    source: 'puax_tick',
+    payload: { tool_name: input.tool_name },
+  });
   const progress = loadProgress(input.session_id);
+  if (input.event_id && progress.processed_event_ids?.includes(input.event_id)) {
+    return {
+      cycle_id,
+      event_id: canonical.event_id,
+      abort: 'duplicate',
+      signals: [],
+      strategy: 'optimize',
+      repair_bias: false,
+      action: 'silent',
+      happened: false,
+      autopoiesis: { viability: 'ok', self_report: '事件已处理，重复调用无副作用' },
+      arena_active: !!arenaStore.getForSession(input.session_id),
+    };
+  }
   const now = Date.now();
+  const lifecycle = stateManager.getSessionState(input.session_id);
+  if (input.event === 'Stop') {
+    stateManager.stopSession(input.session_id);
+  } else if (lifecycle.lifecycle === 'stopped') {
+    if (input.event === 'SessionStart' || input.event === 'UserPromptSubmit') {
+      stateManager.resumeSession(input.session_id);
+    } else {
+      return {
+        cycle_id,
+        abort: 'session_stopped',
+        signals: [],
+        strategy: 'optimize',
+        repair_bias: false,
+        action: 'silent',
+        happened: false,
+        autopoiesis: { viability: 'ok', self_report: '会话已停止；仅新用户事件或会话启动可显式恢复' },
+        arena_active: !!arenaStore.getForSession(input.session_id),
+        outcome_proposal: { status: 'unknown', reason: '迟到事件不改变已停止会话或结局' },
+      };
+    }
+  } else if (lifecycle.lifecycle === 'expired') {
+    throw new Error(`PUAX_SESSION_EXPIRED: ${input.session_id}`);
+  }
 
-  if (!input.force && progress.last_ts && now - progress.last_ts < COOLDOWN_MS) {
+  if (!input.force && input.event !== 'Stop' && input.event !== 'PreCompact' && progress.last_ts && now - progress.last_ts < COOLDOWN_MS) {
     return {
       cycle_id,
       abort: 'cooldown',
@@ -318,7 +377,7 @@ export function runEvolveCycle(input: EvolveInput): EvolveResult {
       action: 'silent',
       happened: false,
       autopoiesis: { viability: 'ok', self_report: '冷却中' },
-      arena_active: !!arenaStore.get(),
+      arena_active: !!arenaStore.getForSession(input.session_id),
     };
   }
 
@@ -340,7 +399,7 @@ export function runEvolveCycle(input: EvolveInput): EvolveResult {
       action: 'silent',
       happened: false,
       autopoiesis: { viability: 'plateau', self_report: auto.self_report },
-      arena_active: !!arenaStore.get(),
+      arena_active: !!arenaStore.getForSession(input.session_id),
     };
   }
 
@@ -363,9 +422,9 @@ export function runEvolveCycle(input: EvolveInput): EvolveResult {
       session_id: input.session_id,
     };
   }
-  const arena_active = !!arenaStore.get();
+  const arena_active = !!arenaStore.getForSession(input.session_id);
   const action = decideAction(input, signals, strategy, arena_active);
-  const injection = action === 'silent' ? undefined : compileInjection(action, role, reason, input.context_budget);
+  const injection = action === 'silent' ? undefined : compileInjection(action, role, reason, input.context_budget, input.session_id);
   const happened = action !== 'silent';
 
   memoryGraph.append({
@@ -387,24 +446,23 @@ export function runEvolveCycle(input: EvolveInput): EvolveResult {
   });
 
   const agentName = input.agent_name || 'main';
+  let outcomeProposal: EvolveResult['outcome_proposal'];
   if (input.event === 'Stop' || typeof input.success === 'boolean') {
-    const success = input.success !== false;
     const roleForOutcome = input.active_role || role;
-    outcomeStore.record(roleForOutcome, success);
-    memoryGraph.append({
-      type: 'outcome',
-      run_id: cycle_id,
-      session_id: input.session_id,
+    outcomeProposal = {
+      status: typeof input.success === 'boolean' ? 'untrusted' : 'unknown',
+      success: input.success,
       role_id: roleForOutcome,
-      success,
+      reason: typeof input.success === 'boolean'
+        ? '普通心跳与 Agent 自报结局不是可信验证；仅登记提议，不推进权威账本。'
+        : 'Stop 未携带可信结局；保持 unknown，不默认记胜。',
+    };
+    namedAgentStore.journal(agentName, {
+      kind: 'outcome_proposal',
+      cycle_id,
+      status: outcomeProposal.status,
+      role: roleForOutcome,
     });
-    const evo = evolutionEngine.load();
-    namedAgentStore.recordCycle(
-      agentName,
-      success,
-      success ? undefined : `失败信号 ${signals.slice(0, 3).join(',')}`,
-      evo.rank
-    );
   } else {
     namedAgentStore.journal(agentName, {
       kind: 'tick',
@@ -420,15 +478,35 @@ export function runEvolveCycle(input: EvolveInput): EvolveResult {
     empty_streak: happened ? 0 : progress.empty_streak + 1,
     last_role: role,
     last_action: action,
+    processed_event_ids: input.event_id
+      ? [...new Set([...(progress.processed_event_ids || []), input.event_id])].slice(-200)
+      : progress.processed_event_ids,
   });
   memoryGraph.rotateIfHuge();
 
   if (happened) {
+    stateManager.updateSessionState(input.session_id, { activeRole: role });
     recordFirstPressure(input.session_id);
   }
 
+  const persistedState = stateManager.getSessionState(input.session_id);
+  runtimeEventStore.record({
+    event: canonical,
+    result: {
+      cycle_id,
+      action,
+      happened,
+      signals,
+      selected_role: role,
+      outcome_status: outcomeProposal?.status,
+    },
+    session_revision: persistedState.revision,
+  });
+  runtimeEventStore.snapshot(persistedState);
+
   return {
     cycle_id,
+    event_id: canonical.event_id,
     signals,
     strategy,
     repair_bias: auto.repair_bias,
@@ -440,5 +518,6 @@ export function runEvolveCycle(input: EvolveInput): EvolveResult {
     happened,
     autopoiesis: auto,
     arena_active,
+    outcome_proposal: outcomeProposal,
   };
 }

@@ -6,9 +6,7 @@
 
 import { z } from 'zod';
 import { verifyCompletion, type TaskContract } from '../core/governance.js';
-import { stateManager } from '../core/state-manager.js';
-import { outcomeStore } from '../core/outcome-store.js';
-import { proofStore } from '../core/proof-store.js';
+import { taskContractStore } from '../core/contract-store.js';
 
 const TaskContractSchema = z.object({
   feature_id: z.string(),
@@ -22,12 +20,15 @@ const TaskContractSchema = z.object({
 });
 
 const VerifyCompletionInputSchema = z.object({
-  contract: TaskContractSchema,
+  contract: TaskContractSchema.optional(),
+  contract_id: z.string().optional(),
+  contract_revision: z.number().int().positive().optional(),
   evidence: z.array(z.object({
     command: z.string(),
     exit_code: z.number(),
     output_summary: z.string(),
     passed: z.boolean(),
+    acceptance_refs: z.array(z.string()).optional(),
   })).describe('验证命令的实际运行结果'),
   agent_claims_complete: z.boolean().describe('Agent 是否声称完成'),
   files_changed: z.array(z.string()).optional().describe('本次修改的文件列表（防 grader gaming）'),
@@ -35,44 +36,37 @@ const VerifyCompletionInputSchema = z.object({
 
 export const verifyCompletionTool = {
   name: 'puax_verify_completion',
-  description: '独立验证完成状态：对照 Task Contract 检查证据，输出 verifier_status。' +
-    '评分权与行动权分离，Agent 不能自行标记 pass。',
+  description: '独立判定候选完成状态：对照 Task Contract 检查调用方证据。Agent 自报只形成提议，不写权威结局或证明。' +
+    '可信结局须由受信执行器或 attestor 经统一结算产生。',
   inputSchema: VerifyCompletionInputSchema,
 
   handler: (args: z.infer<typeof VerifyCompletionInputSchema>) => {
+    const stored = args.contract_id ? taskContractStore.get(args.contract_id, args.contract_revision) : null;
+    if (args.contract_id && !stored) throw new Error(`PUAX_CONTRACT_NOT_FOUND: ${args.contract_id}`);
+    const contract = stored?.contract || args.contract;
+    if (!contract) throw new Error('PUAX_CONTRACT_REQUIRED: 请提供 contract_id 或兼容 contract 对象');
     const result = verifyCompletion({
-      contract: args.contract as TaskContract,
+      contract: contract as TaskContract,
       evidence: args.evidence,
       agent_claims_complete: args.agent_claims_complete,
       files_changed: args.files_changed,
     });
 
-    const isPass = result.verifier_status === 'pass';
-    const isFail = result.verifier_status === 'fail';
-    let outcomeRecorded: { role: string; success: boolean } | undefined;
-
-    if (isPass || isFail) {
-      const state = stateManager.getSessionState(args.contract.feature_id);
-      const role = state.activeRole || 'military-warrior';
-      outcomeStore.record(role, isPass);
-      outcomeRecorded = { role, success: isPass };
-      if (isPass) {
-        proofStore.append({
-          role,
-          task_digest: args.contract.intent.slice(0, 60),
-          passed: args.evidence.filter(e => e.passed).length,
-          total: args.evidence.length,
-          rounds: state.failureCount + 1,
-          key_command: args.evidence.find(e => e.passed)?.command.slice(0, 80),
-        });
-      }
-    }
-
     return {
       ...result,
-      outcome_recorded: outcomeRecorded,
+      can_mark_complete: false,
+      recommendation: result.verifier_status === 'pass'
+        ? '候选判定通过；证据由 Agent / 调用方提交，不可标记可信完成或推进权威账本。'
+        : result.recommendation,
+      outcome_recorded: undefined,
+      outcome_proposal: {
+        status: 'untrusted',
+        evidence_source: 'agent_supplied',
+        verifier_status: result.verifier_status,
+        reason: '当前证据由调用方提交，只能形成候选判断，不能推进战绩、信任、段位或真实战绩。',
+      },
       updated_contract: {
-        ...args.contract,
+        ...contract,
         agent_proposed_status: result.agent_proposed_status,
         verifier_status: result.verifier_status,
       },

@@ -5,9 +5,10 @@
  */
 
 import { z } from 'zod';
-import { defineContract, GOVERNANCE_PRINCIPLES } from '../core/governance.js';
+import { GOVERNANCE_PRINCIPLES } from '../core/governance.js';
+import { taskContractStore } from '../core/contract-store.js';
 
-const DefineContractInputSchema = z.object({
+export const DefineContractInputSchema = z.object({
   feature_id: z.string().describe('任务/功能 ID'),
   intent: z.string().describe('用户意图（一句话）'),
   acceptance: z.array(z.string()).min(1).describe('验收标准列表'),
@@ -17,14 +18,18 @@ const DefineContractInputSchema = z.object({
 
 export const defineContractTool = {
   name: 'puax_define_contract',
-  description: '定义 Task Contract：intent/acceptance/forbidden/verify_commands。' +
-    '权责分离——Agent 只能更新 agent_proposed_status，verifier_status 由 puax_verify_completion 写入。',
+  description: '持久化候选 Task Contract 并返回合同引用。Agent 定义的是候选合同；可信执行默认要求操作者合同。' +
+    'Agent 只能提出 candidate_pass，可信结局由受信执行器统一结算。',
   inputSchema: DefineContractInputSchema,
 
   handler: (args: z.infer<typeof DefineContractInputSchema>) => {
-    const contract = defineContract(args);
+    const stored = taskContractStore.define(args, 'agent');
     return {
-      contract,
+      contract: stored.contract,
+      contract_id: stored.contract.feature_id,
+      contract_revision: stored.revision,
+      origin: stored.origin,
+      trust: 'candidate_contract',
       governance_principles: GOVERNANCE_PRINCIPLES,
       reminder: '开始工作前确认 contract。完成时调用 puax_verify_completion，禁止自评自判。',
     };

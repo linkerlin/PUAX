@@ -1,0 +1,18 @@
+{
+  "schema": "PUAX-COUNTEREXAMPLE/1",
+  "source": "CurrentProvenance.tla",
+  "source_sha256": "f8b2380ba8581e6fae38cb061fc048a8d8df561a237194963450f54dfd0e5ffd",
+  "action": "EvolveSuccess",
+  "expected": {
+    "outcome": "untrusted",
+    "authorityGain": false
+  },
+  "input": {
+    "session_id": "model-current-evolve",
+    "event": "Manual",
+    "success": true,
+    "active_role": "model-untrusted-role",
+    "agent_name": "model-agent",
+    "force": true
+  }
+}

@@ -4,6 +4,7 @@
  */
 
 import { stateManager } from './state-manager.js';
+import { dreamStore } from './dream-store.js';
 import type { EvolveResult, TickEvent } from './evolve-cycle.js';
 
 export const AMP_SPEC = 'AMP/0.1';
@@ -88,7 +89,7 @@ export function toAmpEnvelope(result: EvolveResult, sessionId: string, event?: T
     state: {
       pressure,
       arena: result.arena_active || injection.includes('[PUAX-ARENA]'),
-      dream: result.action === 'dream_suggest' || injection.includes('[DREAM]') || injection.includes('[PUAX-DREAM-COUNCIL]'),
+      dream: dreamStore.activeForSession(sessionId) !== null,
       happened: result.happened,
       role: result.selected_role || 'none',
     },

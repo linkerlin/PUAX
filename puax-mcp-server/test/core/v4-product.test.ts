@@ -15,6 +15,7 @@ import { compileThinPrompt } from '../../src/core/thin-prompt.js';
 import { runEvolveCycle, normalizeTriggerId } from '../../src/core/evolve-cycle.js';
 import { RoleRecommender } from '../../src/core/role-recommender.js';
 import { allTools } from '../../src/tools/index.js';
+import { stateManager } from '../../src/core/state-manager.js';
 
 describe('v4 product', () => {
   beforeEach(() => {
@@ -126,8 +127,9 @@ describe('v4 product', () => {
   });
 
   it('心跳在失败信号下发生且不静默', () => {
+    const sessionId = `tick-test-${Date.now()}`;
     const result = runEvolveCycle({
-      session_id: `tick-test-${Date.now()}`,
+      session_id: sessionId,
       event: 'UserPromptSubmit',
       message: '为什么还不行？我要放弃了',
       force: true,
@@ -138,6 +140,7 @@ describe('v4 product', () => {
     expect(result.happened).toBe(true);
     expect(result.selected_role).toBeTruthy();
     expect(result.injection).toContain('[PUAX-RUNTIME:COMPACT]');
+    expect(stateManager.getSessionState(sessionId).activeRole).toBe(result.selected_role);
   });
 
   it('v4 三个动词已注册', () => {

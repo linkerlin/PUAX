@@ -19,8 +19,10 @@ import { deterministicTriggersEngine, TriggerType, type TriggerContext } from '.
 import { globalAntiCheatGuard } from '../core/anti-cheat-guard.js';
 import { isPuaxHookEvent, type PuaxHookEvent } from '../core/hook-event.js';
 import type { PressureLevel } from '../types.js';
-import { runEvolveCycle, normalizeTriggerId } from '../core/evolve-cycle.js';
+import { runEvolveCycle, normalizeTriggerId, isProcessedEvent } from '../core/evolve-cycle.js';
 import { tryRunViaHookd } from './hookd.js';
+import { toUserFacingError } from '../utils/user-error.js';
+import { diagnosticStore } from '../core/diagnostic-store.js';
 
 const logger = getGlobalLogger();
 
@@ -33,6 +35,7 @@ export type Harness = 'auto' | 'claude' | 'cursor' | 'copilot' | 'sdk' | 'unknow
 export interface HookCliOptions {
   event: PuaxHookEvent;
   sessionId?: string;
+  eventId?: string;
   message?: string;
   toolName?: string;
   toolResult?: unknown;
@@ -83,12 +86,14 @@ function mergeTick(base: string, sessionId: string, event: 'SessionStart' | 'Use
   message?: string;
   toolName?: string;
   errorMessage?: string;
+  eventId?: string;
   triggers?: string[];
 }): string {
   const validTriggers = (extra?.triggers || []).filter(t => t && t !== 'none');
   const hasTrigger = validTriggers.length > 0;
   const tick = runEvolveCycle({
     session_id: sessionId,
+    event_id: extra?.eventId,
     event,
     message: extra?.message,
     tool_name: extra?.toolName,
@@ -104,12 +109,12 @@ function mergeTick(base: string, sessionId: string, event: 'SessionStart' | 'Use
   return [base, extraText].filter(Boolean).join('\n\n');
 }
 
-function handleSessionStart(sessionId: string): string {
+function handleSessionStart(sessionId: string, eventId?: string): string {
   const text = buildRestoreContext(sessionId);
   if (text) {
     stateManager.readBuilderJournal();
   }
-  return mergeTick(text, sessionId, 'SessionStart');
+  return mergeTick(text, sessionId, 'SessionStart', { eventId });
 }
 
 function handleUserPromptSubmit(opts: HookCliOptions): string {
@@ -126,6 +131,7 @@ function handleUserPromptSubmit(opts: HookCliOptions): string {
     : [];
   return mergeTick(base, sessionId, 'UserPromptSubmit', {
     message: opts.message,
+    eventId: opts.eventId,
     triggers,
   });
 }
@@ -147,6 +153,7 @@ function handlePostToolUse(opts: HookCliOptions): string {
   return mergeTick(base, sessionId, 'PostToolUse', {
     toolName: opts.toolName,
     errorMessage: opts.errorMessage,
+    eventId: opts.eventId,
     triggers,
   });
 }
@@ -160,10 +167,11 @@ function handlePreCompact(opts: HookCliOptions): string {
   return ''; // 状态已写入 journal，无需向宿主注入
 }
 
-function handleStop(sessionId: string): string {
+function handleStop(sessionId: string, eventId?: string): string {
   const state = stateManager.getSessionState(sessionId);
   runEvolveCycle({
     session_id: sessionId,
+    event_id: eventId,
     event: 'Stop',
     skip_detect: true,
     active_role: state.activeRole,
@@ -247,7 +255,7 @@ function runEventLogic(event: PuaxHookEvent, opts: HookCliOptions): string {
   const sessionId = opts.sessionId || 'hook-cli';
   switch (event) {
     case 'SessionStart':
-      return handleSessionStart(sessionId);
+      return handleSessionStart(sessionId, opts.eventId);
     case 'UserPromptSubmit':
       return handleUserPromptSubmit(opts);
     case 'PostToolUse':
@@ -255,7 +263,7 @@ function runEventLogic(event: PuaxHookEvent, opts: HookCliOptions): string {
     case 'PreCompact':
       return handlePreCompact(opts);
     case 'Stop':
-      return handleStop(sessionId);
+      return handleStop(sessionId, opts.eventId);
     case 'PreToolUse':
       return '';
   }
@@ -296,6 +304,10 @@ export function runHook(opts: HookCliOptions): HookCliOutput {
       return { json: '{}', produced: false };
     }
 
+    if (opts.eventId && isProcessedEvent(session, opts.eventId)) {
+      return { json: '{}', produced: false };
+    }
+
     const injectionText = runEventLogic(event, opts);
     const payload: Record<string, unknown> = {};
     if (injectionText) {
@@ -311,6 +323,7 @@ export function runHook(opts: HookCliOptions): HookCliOutput {
   } catch (error) {
     // 优雅降级契约：hook 故障绝不中断宿主会话
     logger.error('[HookCli] Error:', error);
+    try { diagnosticStore.record('hook', toUserFacingError(error)); } catch { /* 诊断故障不改变 Hook 降级契约 */ }
 
     // P0-4：PreToolUse 是唯一例外——原先此处与其余事件一样返回 `{}`，
     // 即"失败即放行"，等于把闸门交给异常。判别逻辑自身出错的时刻，恰是
@@ -368,6 +381,9 @@ export function parseHookArgs(args: string[]): { event: PuaxHookEvent; opts: Hoo
       case '--session-id':
         opts.sessionId = rest[++i];
         break;
+      case '--event-id':
+        opts.eventId = rest[++i];
+        break;
       case '--message':
         opts.message = rest[++i];
         break;
@@ -417,6 +433,7 @@ interface StdinHookPayload {
   tool_input?: Record<string, unknown>;
   tool_response?: unknown;
   session_id?: string;
+  event_id?: string;
   source?: string;
 }
 
@@ -472,6 +489,7 @@ export function mergeStdinPayload(opts: HookCliOptions, payload: StdinHookPayloa
   if (!payload) return opts;
   const merged: HookCliOptions = { ...opts };
   if (!merged.sessionId) merged.sessionId = payload.session_id;
+  if (!merged.eventId) merged.eventId = payload.event_id;
   if (!merged.toolName) merged.toolName = payload.tool_name;
   if (payload.tool_input && !merged.toolArgs) merged.toolArgs = payload.tool_input;
   if (payload.tool_response !== undefined && merged.toolResult === undefined) {

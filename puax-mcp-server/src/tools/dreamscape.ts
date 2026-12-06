@@ -7,7 +7,7 @@
  * - puax_convergence_audit 虚假收敛审计（高精度低召回，L1 提醒级，不打断工作流）
  *
  * 安全设计（验证派修正案采纳）：
- * 1. 标记权在工具层：[DREAM] 印由 dreamscape 协议注入，Agent 不可自补；
+ * 1. 结构化 ref 验证梦境归属：[DREAM] 仅为可读格式标记，不单独承担防伪权限；
  *    awaken 拒收任何缺结构化引用的产物（无法补票）。
  * 2. HYPOTHESIS 永不自动升格为结论：醒后必经 puax_confidence_check / puax_verify_completion。
  * 3. INSIGHT 禁入事实层：灵感只可启发，不可充当证据。
@@ -17,6 +17,8 @@
 import { z } from 'zod';
 import { randomBytes } from 'crypto';
 import { compileCouncilItinerary, firstCouncilRole } from '../core/dream-council.js';
+import { dreamStore } from '../core/dream-store.js';
+import type { DreamState } from '../core/dream-store.js';
 
 // ============================================================================
 // 常量
@@ -81,38 +83,15 @@ const DREAM_ROLE_NAMES: Record<string, string> = {
 };
 
 // ============================================================================
-// 梦境状态（进程内分区存储；元数据头不可剥离，供会话层 compaction 保护）
+// 工具签发产物引用；状态持久化，跨进程可醒。
 // ============================================================================
-
-interface DreamBoundary {
-  objective: string;
-  max_turns: number;
-  max_hypotheses: number;
-  min_hypotheses: number;
-  kill_criteria: string;
-}
-
-interface DreamArtifact {
-  content: string;
-  category: (typeof ARTIFACT_CATEGORIES)[number];
-}
-
-interface DreamState {
-  ref: string;
-  role: string;
-  role_name: string;
-  dream_depth: number;
-  boundary: DreamBoundary;
-  entered_at: string;
-  status: 'dreaming' | 'awakened';
-  artifacts: DreamArtifact[];
-}
-
-/** 进程内梦境分区。结构化引用（ref）即"印"：无 ref 不可唤醒，产物不可补票。 */
-const dreamStates = new Map<string, DreamState>();
 
 function newDreamRef(): string {
   return `dream-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
+}
+
+function newArtifactRef(): string {
+  return `artifact-${randomBytes(8).toString('hex')}`;
 }
 
 function buildDreamProtocolInjection(state: DreamState): string {
@@ -121,12 +100,12 @@ function buildDreamProtocolInjection(state: DreamState): string {
     `入梦角色：${state.role_name}`,
     `梦之目标：${state.boundary.objective}`,
     `梦之深度：${state.dream_depth} / 5`,
-    `预算硬顶：max_turns=${state.boundary.max_turns}，max_hypotheses=${state.boundary.max_hypotheses}（超限全部作废），min_hypotheses=${state.boundary.min_hypotheses}（配额未满不得唤醒）`,
+    `预算硬顶：max_turns=${state.boundary.max_turns}，max_hypotheses=${state.boundary.max_hypotheses}（超限全部作废），min_hypotheses=${state.boundary.min_hypotheses}（配额未满可醒，但将告警发散不足）`,
     `止梦信号：${state.boundary.kill_criteria}`,
     '',
     '四铁律（违者产物作废）：',
     '1. 知情入梦——本块即入梦声明，梦内一切产物皆为假设，非事实。',
-    '2. 标记隔离——每条梦内产物必须以 [DREAM] 开头；此印由工具注入，汝不可给标记外内容补印。',
+    '2. 标记隔离——每条梦内产物必须以 [DREAM] 开头；ref 用于验证梦境归属，可读标记本身不构成防伪权限。',
     '3. 随时可醒——唤醒无条件，随时可调用 puax_awaken。',
     '4. 醒后必验——HYPOTHESIS 未过 puax_confidence_check 与 puax_verify_completion，永不得称为结论；INSIGHT 只可启发，禁入事实层。',
     `===== 梦境边界止 =====`,
@@ -141,7 +120,7 @@ const DreamBoundarySchema = z.object({
   objective: z.string().min(1).describe('此次发散要回答什么（必填，梦之锚点）'),
   max_turns: z.number().int().min(1).max(20).describe('梦内轮数硬顶'),
   max_hypotheses: z.number().int().min(1).max(20).default(8).describe('假设数硬顶，超限全部作废'),
-  min_hypotheses: z.number().int().min(1).max(20).default(3).describe('最少假设数，配额未满不得唤醒'),
+  min_hypotheses: z.number().int().min(1).max(20).default(3).describe('最少假设数；配额未满可醒但告警发散不足'),
   kill_criteria: z.string().min(1).describe('出现何种信号立即中止（必填）'),
 });
 
@@ -156,7 +135,7 @@ const EnterDreamscapeInputSchema = z.object({
 export const enterDreamscapeTool = {
   name: 'puax_enter_dreamscape',
   description:
-    'GHM 导引幻梦法·入梦：知情进入幻觉发散空间。注入 [DREAM] 协议（标记权在工具层，不可自补），' +
+    'GHM 导引幻梦法·入梦：知情进入幻觉发散空间。注入 [DREAM] 可读协议并签发结构化 ref，' +
     'boundary 预算硬顶（objective/max_turns/max_hypotheses/kill_criteria 皆必填）。' +
     '梦内产物皆为假设非事实；醒必经 puax_awaken。council=true 走梦议会（坐忘→混沌→庖丁→薪火）。',
   inputSchema: EnterDreamscapeInputSchema,
@@ -176,6 +155,7 @@ export const enterDreamscapeTool = {
     const ref = newDreamRef();
     const state: DreamState = {
       ref,
+      revision: 0,
       role,
       role_name: DREAM_ROLE_NAMES[role],
       dream_depth,
@@ -183,17 +163,20 @@ export const enterDreamscapeTool = {
       entered_at: new Date().toISOString(),
       status: 'dreaming',
       artifacts: [],
+      issuedArtifactRefs: Array.from({ length: boundary.max_hypotheses }, () => newArtifactRef()),
+      sessionId: session_id,
     };
-    dreamStates.set(ref, state);
+    dreamStore.create(state);
 
     return {
       entered: true,
       dream_context_ref: ref,
+      artifact_refs: state.issuedArtifactRefs,
       role,
       role_name: state.role_name,
       status: 'dreaming',
       protocol_injection: buildDreamProtocolInjection(state),
-      next_step: `调用 get_skill（skillId=${role}）获取角色系统提示，梦内产物一律以 [DREAM] 开头；梦毕调用 puax_awaken（dream_context_ref=${ref}）醒梦分类。`,
+      next_step: `调用 get_skill（skillId=${role}）获取角色系统提示，梦内产物一律以 [DREAM] 开头并绑定一个 artifact_ref；梦毕调用 puax_awaken（dream_context_ref=${ref}）醒梦分类。`,
       session_id,
       council: isCouncil
         ? {
@@ -213,7 +196,8 @@ export const enterDreamscapeTool = {
 // ============================================================================
 
 const ArtifactSchema = z.object({
-  content: z.string().min(1).describe('梦内产物内容（应含 [DREAM] 印）'),
+  artifact_ref: z.string().min(1).describe('入梦时工具签发的产物引用，一次性使用'),
+  content: z.string().min(1).describe('梦内产物内容（应含 [DREAM] 可读印）'),
   category: z.enum(ARTIFACT_CATEGORIES).describe('HYPOTHESIS(待验) / INSIGHT(灵感,禁入事实层) / DISCARDED(作废)'),
 });
 
@@ -233,7 +217,7 @@ export const awakenTool = {
   handler: (args: z.infer<typeof AwakenInputSchema>) => {
     const { dream_context_ref, artifacts, handover_notes } = args;
 
-    const state = dreamStates.get(dream_context_ref);
+    const state = dreamStore.get(dream_context_ref);
     if (!state) {
       return {
         awakened: false,
@@ -255,6 +239,7 @@ export const awakenTool = {
     // 预算硬顶：超限全部作废（非宽容收尾）
     if (artifacts.length > state.boundary.max_hypotheses) {
       state.status = 'awakened';
+      dreamStore.save(state, state.revision);
       return {
         awakened: true,
         budget_exceeded: true,
@@ -266,12 +251,23 @@ export const awakenTool = {
       };
     }
 
+    const artifactRefs = artifacts.map(artifact => artifact.artifact_ref);
+    const validRefs = new Set(state.issuedArtifactRefs);
+    if (new Set(artifactRefs).size !== artifactRefs.length || artifactRefs.some(ref => !validRefs.has(ref))) {
+      return {
+        awakened: false,
+        rejected: true,
+        error: '拒收：artifact_ref 不属于本梦、重复或已失效。梦境保持原状态，可使用本梦已签发引用重试。',
+        all_discarded: true,
+      };
+    }
+
     const hypotheses: string[] = [];
     const insights: string[] = [];
     const discarded: string[] = [];
 
     for (const artifact of artifacts) {
-      // 缺 [DREAM] 印的产物：不听自辩，强制降级为 DISCARDED（标记权在工具层）
+      // 缺可读格式印的产物强制降级；此检查不单独证明出处。
       const marked = artifact.content.trimStart().startsWith(DREAM_MARK);
       if (!marked) {
         discarded.push(`[无印拒收→作废] ${artifact.content}`);
@@ -297,7 +293,8 @@ export const awakenTool = {
     const quotaMet = hypotheses.length + insights.length >= state.boundary.min_hypotheses;
 
     state.status = 'awakened';
-    state.artifacts = artifacts.map(a => ({ content: a.content, category: a.category }));
+    state.artifacts = artifacts.map(a => ({ artifact_ref: a.artifact_ref, content: a.content, category: a.category }));
+    dreamStore.save(state, state.revision);
 
     return {
       awakened: true,
@@ -319,7 +316,7 @@ export const awakenTool = {
         discarded: {
           count: discarded.length,
           items: discarded,
-          rule: '作废。含无印拒收者——补票无效，标记权在工具层。',
+          rule: '作废。含无格式印拒收者——可读标记不能替代结构化梦境引用或后续验证。',
         },
       },
       handover_notes: handover_notes || '（无未燃尽问题移交）',

@@ -7,10 +7,19 @@
 ## 1. 五分钟上手
 
 ```bash
-npx puax-mcp-server --stdio
+# 先预览，不写宿主配置
+npx puax-mcp-server setup --dry-run
+
+# 确认计划并一条命令完成备份、挂载和自检
+npx puax-mcp-server setup --yes
+
+# 查看是否生效；需要时回滚或卸载
+npx puax-mcp-server status
+npx puax-mcp-server rollback
+npx puax-mcp-server uninstall
 ```
 
-装上官方插件或导出 Hook 后，**第一轮对话**里宿主就会跳 `puax_tick`。Agent 不必先背工具菜单。
+在公开前置环境和受支持宿主中，安装会先生成写前计划并自动备份。Agent 不必先背工具菜单；官方 Hook 路径应在第一轮对话由宿主代跳 `puax_tick`。
 
 原生 Hook：`claude-code` / `cursor` / `opencode` / `vscode` / `windsurf` / `kiro` / `codebuddy`。
 
@@ -33,7 +42,7 @@ Time-to-First-Pressure：`node evals/test-ttf.js`、`node evals/test-hook-ttf.js
 | 看硅基四拍 | `node evals/silicon-theater.js` 或 `GET /v4/theater` |
 | 准备改代码前 | `puax_check_diagnosis` |
 | 准备交付前 | `puax_confidence_check` → `puax_verify_completion` |
-| 跨会话进化 | `puax_evolve` |
+| 跨会话进化 | `puax_evolve` 只提交未核验提议；可信结局由 `verify-run` 统一结算 |
 | 完整 prompt（旧路径） | `activate_with_context` / `get_role_with_methodology` |
 
 ---
@@ -60,13 +69,20 @@ Hook：`UserPromptSubmit` → 心跳发生，薄注入含 `[PUAX-DIAGNOSIS]`。
 
 ### 场景 D：准备说「完成了」
 
-闸门：`puax_define_contract` → `puax_confidence_check` → `puax_verify_completion`。  
-Agent 自评不算数。
+Agent 自评不算数。`puax_verify_completion` 对调用方证据只给出候选判断，不能推进权威账本。可信完成由操作者定义合同并真实执行：
+
+```bash
+npx puax-mcp-server contract define --json='{"feature_id":"demo","intent":"验证测试","acceptance":["@commands"],"verify_commands":["npm test"]}'
+npx puax-mcp-server verify-run --contract-id=demo --session-id=my-session --role-id=military-warrior
+npx puax-mcp-server explain
+```
+
+`@commands` 只证明命令通过；其他语义验收项须由操作者用 `--attest=<验收项>` 明确背书。
 
 ### 场景 E：Bash 连续失败
 
 Hook：`PostToolUse`（exit ≠ 0）→ 心跳 `consecutive_failures`，压力升级。  
-成功后可 `puax_handle_breakthrough` 降压。
+可信 `verify-run` 通过后可自动降压；`puax_handle_breakthrough` 只提交未核验提议，不会自行清压或记胜。
 
 ---
 
@@ -77,7 +93,7 @@ Hook：`PostToolUse`（exit ≠ 0）→ 心跳 `consecutive_failures`，压力�
   ↓ SessionStart（空转不得挡住下一拍）
   ↓ UserPromptSubmit / PostToolUse → puax_tick（AMP 信封）
   ↓ 交付前闸门
-  ↓ Stop → 进化记一笔
+  ↓ Stop → 未携带可信结局时保持 unknown，不默认记胜
 ```
 
 状态在 `~/.puax/`。Compaction 前 Hook `PreCompact` 静默持久化，不必先调一堆 MCP 工具。
@@ -111,7 +127,7 @@ puax_register_custom_role({
 })
 ```
 
-注册后立即进入 `recommend_role` 推荐池；`list_skills` 的 `category: "custom"` 可列出。
+注册后立即进入 `recommend_role` 推荐池；`list_skills` 的 `category: "custom"` 可列出。默认注册来源标记为 Agent，Thin Prompt 会转义正文中的控制标记并显示未核验来源；正文更新后缓存自动失效。
 
 ---
 
@@ -132,7 +148,9 @@ npx puax-mcp-server --list-platforms
 
 ```bash
 node evals/run-all.js              # 32 项协议守门
-cd puax-mcp-server && npm test       # 965+ 测试
+cd puax-mcp-server && npm run validate
+cd .. && node evals/test-state-concurrency.js
+node formal/run-tlc.js --suite pr  # 需按 formal/tla2tools.lock.json 配置 JAR
 node evals/benchmark.js            # 性能基准
 ```
 
@@ -156,6 +174,10 @@ node evals/benchmark.js            # 性能基准
 | 检测不敏感 | `puax_detect_trigger` 提高 `sensitivity: "high"`；v3.10 已支持语义 paraphrase |
 | 推荐不合适 | 检查 `task_context.task_type`；设置 `user_preferences` |
 | MCP 连不上 | `curl localhost:2333/health` 或改 `--stdio` |
+| 安装计划不符合预期 | `npx puax setup --dry-run`；确认后用 `--yes`，重复安装幂等 |
+| 安装或升级后异常 | `npx puax status`、`npx puax diagnostic`；必要时 `npx puax rollback` |
+| 需要退出 PUAX | `npx puax uninstall`，安装后的用户修改会保留 |
+| 状态损坏 | PUAX 会保留原件并显式报错，不以空状态覆盖；检查 diagnostic 中的存储路径 |
 | 角色找不到 | 内置用 `skillId`；自定义须 `custom-` 前缀 |
 
 ---

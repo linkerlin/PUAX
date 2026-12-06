@@ -1,0 +1,93 @@
+import { createHash, randomUUID } from 'crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'fs';
+import { dirname, join, relative, resolve } from 'path';
+import { getPuaxHome } from '../utils/storage-paths.js';
+import { atomicWriteFileSync } from '../utils/atomic-write.js';
+import { readJsonFile } from '../utils/json-store.js';
+import { isPathInside } from '../utils/path-security.js';
+
+const STATE_FILES = [
+  'session-state.json', 'evolve-progress.json', 'outcomes.jsonl', 'outcome-weights.json',
+  'evolution.json', 'proofs.jsonl', 'contracts.json', 'dreams.json', 'arena.json',
+  'completion-credentials.json', 'custom-roles.json', 'memory_graph.jsonl',
+];
+
+interface StateFileEntry {
+  relativePath: string;
+  sha256: string;
+}
+
+interface StateBackupManifest {
+  id: string;
+  createdAt: string;
+  baseDir: string;
+  files: StateFileEntry[];
+}
+
+function digest(content: string): string {
+  return createHash('sha256').update(content).digest('hex');
+}
+
+function manifestPath(id: string, baseDir?: string): string {
+  return join(baseDir || getPuaxHome(), 'migrations', id, 'manifest.json');
+}
+
+function collect(baseDir: string): StateFileEntry[] {
+  const files = STATE_FILES.filter(file => existsSync(join(baseDir, file)));
+  const agents = join(baseDir, 'agents');
+  if (existsSync(agents)) {
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else files.push(relative(baseDir, path));
+      }
+    };
+    walk(agents);
+  }
+  return files.sort().map(path => ({
+    relativePath: path,
+    sha256: digest(readFileSync(join(baseDir, path), 'utf-8')),
+  }));
+}
+
+export function planStateBackup(baseDir = getPuaxHome()): StateBackupManifest {
+  return { id: 'preview', createdAt: new Date().toISOString(), baseDir: resolve(baseDir), files: collect(resolve(baseDir)) };
+}
+
+export function createStateBackup(baseDir = getPuaxHome()): StateBackupManifest {
+  const manifest = { ...planStateBackup(baseDir), id: randomUUID(), createdAt: new Date().toISOString() };
+  for (const file of manifest.files) {
+    const target = join(baseDir, 'migrations', manifest.id, 'files', file.relativePath);
+    if (!existsSync(dirname(target))) mkdirSync(dirname(target), { recursive: true });
+    atomicWriteFileSync(target, readFileSync(join(baseDir, file.relativePath), 'utf-8'));
+  }
+  atomicWriteFileSync(manifestPath(manifest.id, baseDir), JSON.stringify(manifest, null, 2));
+  return manifest;
+}
+
+export function planStateRestore(id: string, baseDir = getPuaxHome()) {
+  const manifest = readJsonFile<StateBackupManifest>(manifestPath(id, baseDir));
+  if (!manifest) throw new Error(`PUAX_MIGRATION_NOT_FOUND: ${id}`);
+  return manifest.files.map(file => ({
+    ...file,
+    current_sha256: existsSync(join(baseDir, file.relativePath))
+      ? digest(readFileSync(join(baseDir, file.relativePath), 'utf-8'))
+      : null,
+  }));
+}
+
+export function restoreStateBackup(id: string, baseDir = getPuaxHome()): { restored: number; rollbackId: string } {
+  const plan = planStateRestore(id, baseDir);
+  const rollback = createStateBackup(baseDir);
+  for (const file of plan) {
+    const backup = join(baseDir, 'migrations', id, 'files', file.relativePath);
+    const content = readFileSync(backup, 'utf-8');
+    if (digest(content) !== file.sha256) throw new Error(`PUAX_MIGRATION_INTEGRITY: ${file.relativePath}`);
+    const target = resolve(baseDir, file.relativePath);
+    if (!isPathInside(target, resolve(baseDir))) throw new Error(`PUAX_MIGRATION_ESCAPE: ${file.relativePath}`);
+    if (!existsSync(dirname(target))) mkdirSync(dirname(target), { recursive: true });
+    atomicWriteFileSync(target, content);
+  }
+  return { restored: plan.length, rollbackId: rollback.id };
+}

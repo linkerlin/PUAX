@@ -249,6 +249,20 @@ export function runHostDoctor(targetDir: string = process.cwd()): DoctorReport {
   };
 }
 
+export interface HostSetupTarget {
+  hostId: string;
+  adapterId: ExportPlatformId;
+  outputPath: string;
+}
+
+export function getHostSetupTargets(targetDir: string, specificHost?: string): HostSetupTarget[] {
+  const safeDir = assertDoctorTargetDir(targetDir);
+  return TOP_HOST_DEFINITIONS
+    .filter(t => t.id !== 'amp-native')
+    .filter(t => !specificHost || t.id === specificHost || t.adapterId === specificHost)
+    .map(t => ({ hostId: t.id, adapterId: t.adapterId, outputPath: join(safeDir, t.defaultRelPath) }));
+}
+
 /**
  * 一键挂载原生 Hook 配置，自动修复未就绪宿主
  */

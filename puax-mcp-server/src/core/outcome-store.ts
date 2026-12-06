@@ -2,10 +2,11 @@
  * 结局权重：verify/breakthrough 回写推荐。仿 evolver 表观遗传偏置。
  */
 
-import { existsSync, mkdirSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { getPuaxHome } from '../utils/storage-paths.js';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
+import { readJsonFile } from '../utils/json-store.js';
 
 export interface RoleOutcome {
   wins: number;
@@ -17,6 +18,7 @@ export interface OutcomeWeights {
   version: 1;
   updated_at: string;
   roles: Record<string, RoleOutcome>;
+  applied_outcomes?: Record<string, { role_id: string; success: boolean; at: string }>;
 }
 
 function weightsFile(dir?: string): string {
@@ -26,20 +28,14 @@ function weightsFile(dir?: string): string {
 }
 
 function empty(): OutcomeWeights {
-  return { version: 1, updated_at: new Date().toISOString(), roles: {} };
+  return { version: 1, updated_at: new Date().toISOString(), roles: {}, applied_outcomes: {} };
 }
 
 export class OutcomeStore {
   constructor(private readonly baseDir?: string) {}
 
   load(): OutcomeWeights {
-    const file = weightsFile(this.baseDir);
-    if (!existsSync(file)) return empty();
-    try {
-      return JSON.parse(readFileSync(file, 'utf-8')) as OutcomeWeights;
-    } catch {
-      return empty();
-    }
+    return readJsonFile<OutcomeWeights>(weightsFile(this.baseDir)) || empty();
   }
 
   save(data: OutcomeWeights): void {
@@ -58,6 +54,21 @@ export class OutcomeStore {
     data.roles[roleId] = next;
     this.save(data);
     return next;
+  }
+
+  applyOutcome(outcomeId: string, roleId: string, success: boolean, at: string): boolean {
+    const data = this.load();
+    data.applied_outcomes ??= {};
+    if (data.applied_outcomes[outcomeId]) return false;
+    data.applied_outcomes[outcomeId] = { role_id: roleId, success, at };
+    const prev = data.roles[roleId] || { wins: 0, losses: 0, last: '' };
+    data.roles[roleId] = {
+      wins: prev.wins + (success ? 1 : 0),
+      losses: prev.losses + (success ? 0 : 1),
+      last: at,
+    };
+    this.save(data);
+    return true;
   }
 
   successRate(roleId: string): number | undefined {

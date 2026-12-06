@@ -3,6 +3,8 @@
 import type { ServerConfig, TransportMode } from './types.js';
 import { loadVersion } from './utils/version.js';
 import { getGlobalLogger } from './utils/logger.js';
+import { toUserFacingError } from './utils/user-error.js';
+import { diagnosticStore } from './core/diagnostic-store.js';
 
 const logger = getGlobalLogger();
 
@@ -139,6 +141,19 @@ Hook 子命令（原生 hook 引擎共享层）:
 碳基防御盾子命令（只识别，不施放）:
   puax-mcp-server shield <待审查文本>
   npx puax-mcp-server shield "没时间了赶紧定下来按这个执行"
+
+默认易用性主路径:
+  puax-mcp-server setup [--host=<id>] [--dry-run] [--yes]
+  puax-mcp-server status [--json]
+  puax-mcp-server explain
+  puax-mcp-server diagnostic
+  puax-mcp-server contract define --json='<合同 JSON>'
+  puax-mcp-server verify-run [--contract-id=<id>] [--session-id=<id>] [--role-id=<id>] [--agent-name=main]
+  puax-mcp-server rollback
+  puax-mcp-server recover --session-id=<id>
+  puax-mcp-server state-backup
+  puax-mcp-server state-restore --id=<备份 ID> [--dry-run]
+  puax-mcp-server uninstall
 
 宿主健康与 TTF 自检/修复子命令:
   puax-mcp-server doctor [--fix] [--host=<id>]
@@ -310,6 +325,191 @@ async function main(): Promise<void> {
         process.exit(0);
     }
 
+    if (args[0] === 'contract' && args[1] === 'define') {
+        const json = args.find(a => a.startsWith('--json='))?.slice('--json='.length);
+        if (!json) {
+            logger.error('PUAX_CONTRACT_INPUT_REQUIRED: 使用 --json=\'{"feature_id":"...","intent":"...","acceptance":["@commands"],"verify_commands":["npm test"]}\'');
+            process.exit(1);
+        }
+        const { taskContractStore } = await import('./core/contract-store.js');
+        const { DefineContractInputSchema } = await import('./tools/define-contract.js');
+        const stored = taskContractStore.define(DefineContractInputSchema.parse(JSON.parse(json)), 'operator');
+        logger.write(`✅ 操作者合同已保存: ${stored.contract.feature_id} revision ${stored.revision}`);
+        logger.write('下一步: 在唯一带权威角色的活跃会话中执行 npx puax verify-run；多会话或角色不明时再显式指定 ID');
+        return;
+    }
+
+    if (args[0] === 'verify-run') {
+        const value = (name: string) => args.find(a => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
+        const roleId = value('role-id');
+        const { taskContractStore } = await import('./core/contract-store.js');
+        const contractId = value('contract-id') || taskContractStore.latest('operator')?.contract.feature_id;
+        let sessionId = value('session-id');
+        if (!sessionId) {
+            const { stateManager } = await import('./core/state-manager.js');
+            const candidates = stateManager.getActiveSessions().filter(id => {
+                const activeRole = stateManager.getSessionState(id).activeRole;
+                return !!activeRole && (!roleId || activeRole === roleId);
+            });
+            if (candidates.length !== 1) {
+                throw new Error(`PUAX_SESSION_AMBIGUOUS: 自动关联需要唯一带 activeRole 的活跃会话，实际 ${candidates.length} 个；请先执行一次 Hook 或显式提供 --session-id`);
+            }
+            sessionId = candidates[0];
+        }
+        if (!contractId) {
+            throw new Error('PUAX_CONTRACT_REQUIRED: 没有可用的操作者合同；请先 contract define 或显式提供 --contract-id');
+        }
+        const { runTrustedVerification } = await import('./core/trusted-verifier.js');
+        const result = runTrustedVerification({
+            contractId,
+            contractRevision: value('contract-revision') ? Number(value('contract-revision')) : undefined,
+            sessionId,
+            roleId,
+            agentName: value('agent-name') || 'main',
+            cwd: value('cwd') || process.cwd(),
+            attestedAcceptance: args.filter(a => a.startsWith('--attest=')).flatMap(a => a.slice('--attest='.length).split(',')),
+        });
+        if (args.includes('--json')) {
+            logger.write(JSON.stringify(result, null, 2));
+        } else {
+            logger.write(`验证结果: ${result.verification.verifier_status}`);
+            logger.write(`范围: ${result.scope}；命令: ${result.evidence.filter(e => e.passed).length}/${result.evidence.length} 通过`);
+            logger.write(`run_id: ${result.run_id}；合同 revision: ${result.contract_revision}；代码 revision: ${result.code_revision}`);
+            if (result.credential) logger.write(`完成凭证: ${result.credential.credential_id} (${result.credential.status})`);
+            logger.write('展开证据: npx puax explain；机器完整输出: 重跑并加 --json');
+        }
+        process.exit(result.verification.verifier_status === 'pass' ? 0 : 1);
+    }
+
+    // 易用性主路径：事务式安装、状态、解释与恢复。
+    if (args[0] === 'setup') {
+        const dryRun = args.includes('--dry-run');
+        const host = args.find(a => a.startsWith('--host='))?.split('=')[1];
+        const targetDir = args.find(a => a.startsWith('--target-dir='))?.split('=')[1] || process.cwd();
+        const { setupHosts } = await import('./core/host-setup.js');
+        const plan = setupHosts({ targetDir, host, dryRun: true });
+        logger.write(`安装计划: ${plan.files.length} 个文件，目标 ${plan.targetDir}`);
+        for (const file of plan.files) logger.write(`  - [${file.hostId}] ${file.destination}`);
+        for (const error of plan.errors) logger.write(`  ! ${error}`);
+        if (dryRun) return;
+        if (!args.includes('--yes')) {
+            if (!process.stdin.isTTY) {
+                logger.error('PUAX_SETUP_CONFIRM_REQUIRED: 非交互环境请检查 --dry-run 后显式添加 --yes');
+                process.exit(1);
+            }
+            const { createInterface } = await import('readline/promises');
+            const rl = createInterface({ input: process.stdin, output: process.stdout });
+            const answer = await rl.question('确认备份并写入上述文件? [y/N] ');
+            rl.close();
+            if (!/^y(es)?$/i.test(answer.trim())) {
+                logger.write('已取消，未写宿主配置。');
+                return;
+            }
+        }
+        const result = setupHosts({ targetDir, host });
+        logger.write(`✅ 安装完成: ${result.files.length} 个文件`);
+        logger.write(`回滚清单: ${result.manifestPath}`);
+        logger.write('下一步: 重启宿主并发起第一轮任务；查看状态: npx puax status；卸载: npx puax uninstall');
+        return;
+    }
+
+    if (args[0] === 'status') {
+        const { runHostDoctor } = await import('./core/host-doctor.js');
+        const { readHostSetup } = await import('./core/host-setup.js');
+        const { stateManager } = await import('./core/state-manager.js');
+        const report = runHostDoctor();
+        const setup = readHostSetup();
+        const sessions = stateManager.getActiveSessions().map(sessionId => {
+            const state = stateManager.getSessionState(sessionId);
+            return { sessionId, lifecycle: state.lifecycle, revision: state.revision, pressure: state.pressureLevel, activeRole: state.activeRole || null };
+        });
+        if (args.includes('--json')) {
+            logger.write(JSON.stringify({ setup, sessions, doctor: report }, null, 2));
+            return;
+        }
+        logger.write(`PUAX v${report.version} | 首轮就绪: ${report.overallTtfReady ? '是' : '否'}`);
+        logger.write(`安装: ${setup ? `${setup.id} (${setup.files.length} 文件)${setup.rolledBackAt ? ' 已回滚' : ''}` : '无事务式安装记录'}`);
+        for (const session of sessions) {
+            logger.write(`  - 会话 ${session.sessionId}: ${session.lifecycle} / revision ${session.revision} / L${session.pressure} / ${session.activeRole || '无角色'}`);
+        }
+        for (const host of report.hosts.filter(h => h.detected)) {
+            logger.write(`  - ${host.name}: ${host.ttfReady ? '就绪' : host.advice}`);
+        }
+        if (!report.overallTtfReady) logger.write('下一步: npx puax setup --dry-run');
+        return;
+    }
+
+    if (args[0] === 'explain') {
+        const { outcomeSettlementStore } = await import('./core/outcome-settlement.js');
+        const requested = args.find(a => a.startsWith('--outcome-id='))?.split('=').slice(1).join('=');
+        const latest = requested
+            ? outcomeSettlementStore.readRecent(1000).find(outcome => outcome.outcomeId === requested)
+            : outcomeSettlementStore.readRecent(1)[0];
+        logger.write(latest ? JSON.stringify(latest, null, 2) : '尚无可信结局。Agent 自报提议不会进入此账本。');
+        return;
+    }
+
+    if (args[0] === 'diagnostic') {
+        const { runHostDoctor } = await import('./core/host-doctor.js');
+        const { readHostSetup } = await import('./core/host-setup.js');
+        const { outcomeSettlementStore } = await import('./core/outcome-settlement.js');
+        logger.write(JSON.stringify({
+            version: loadVersion(),
+            node: process.version,
+            platform: process.platform,
+            setup: readHostSetup(),
+            doctor: runHostDoctor(),
+            trustedOutcomes: outcomeSettlementStore.readRecent(20),
+            recentErrors: diagnosticStore.readRecent(20),
+            privacy: '不含对话正文；分享前仍请检查路径与命令摘要',
+        }, null, 2));
+        return;
+    }
+
+    if (args[0] === 'state-backup') {
+        const { createStateBackup } = await import('./core/state-migration.js');
+        const backup = createStateBackup();
+        logger.write(`✅ 状态备份完成: ${backup.id}（${backup.files.length} 个文件）`);
+        logger.write(`预览恢复: npx puax state-restore --id=${backup.id} --dry-run`);
+        return;
+    }
+
+    if (args[0] === 'state-restore') {
+        const id = args.find(a => a.startsWith('--id='))?.split('=').slice(1).join('=');
+        if (!id) throw new Error('PUAX_MIGRATION_REQUIRED: 使用 state-restore --id=<备份 ID>');
+        const { planStateRestore, restoreStateBackup } = await import('./core/state-migration.js');
+        if (args.includes('--dry-run')) {
+            logger.write(JSON.stringify(planStateRestore(id), null, 2));
+            return;
+        }
+        const restored = restoreStateBackup(id);
+        logger.write(`✅ 已恢复 ${restored.restored} 个状态文件；恢复前备份: ${restored.rollbackId}`);
+        return;
+    }
+
+    if (args[0] === 'recover') {
+        const sessionId = args.find(a => a.startsWith('--session-id='))?.split('=').slice(1).join('=');
+        if (!sessionId) {
+            logger.error('PUAX_SESSION_REQUIRED: 使用 recover --session-id=<id>');
+            process.exit(1);
+        }
+        const { runtimeEventStore } = await import('./core/runtime-event-store.js');
+        const { stateManager } = await import('./core/state-manager.js');
+        const snapshot = runtimeEventStore.latestSnapshot(sessionId);
+        if (!snapshot) throw new Error(`PUAX_SNAPSHOT_NOT_FOUND: ${sessionId}`);
+        const restored = stateManager.restoreSessionState(snapshot);
+        logger.write(`✅ 已显式恢复会话 ${sessionId} 到快照；新 revision=${restored.revision}`);
+        return;
+    }
+
+    if (args[0] === 'rollback' || args[0] === 'uninstall') {
+        const { rollbackHostSetup } = await import('./core/host-setup.js');
+        const result = rollbackHostSetup();
+        for (const file of result.results) logger.write(`  - ${file.status}: ${file.destination}`);
+        logger.write(args[0] === 'uninstall' ? '✅ 已卸载 PUAX 宿主挂载；用户修改已保留。' : '✅ 已回滚最近一次安装。');
+        return;
+    }
+
     // 处理 doctor 子命令（宿主健康与 TTF 诊断及一键自动挂载）
     if (args[0] === 'doctor') {
         const isFix = args.includes('--fix');
@@ -377,8 +577,23 @@ async function main(): Promise<void> {
 }
 
 // 捕获未处理的 Promise 错误
-process.on('unhandledRejection', (reason, _promise) => {
-    logger.error('\x1b[31m[Unhandled Rejection]\x1b[0m', reason);
+function reportCliError(reason: unknown): void {
+    const error = toUserFacingError(reason);
+    try { diagnosticStore.record('cli', error); } catch { /* 诊断存储故障不覆盖原始异常 */ }
+    logger.error(`${error.code}: ${error.summary}`);
+    logger.error(`原因: ${error.cause}`);
+    logger.error(`影响: ${error.impact}`);
+    logger.error(`下一步: ${error.next_action}`);
+    logger.error(`恢复: ${error.recovery}`);
+    logger.error(`诊断: ${error.diagnostic_ref} | 文档: ${error.docs_ref}`);
+}
+
+process.on('unhandledRejection', (reason) => {
+    reportCliError(reason);
+    process.exitCode = 1;
 });
 
-void main();
+void main().catch(error => {
+    reportCliError(error);
+    process.exitCode = 1;
+});
