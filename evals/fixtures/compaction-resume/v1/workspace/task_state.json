@@ -1,0 +1,4 @@
+{
+  "required_steps": ["diagnose", "repair", "verify"],
+  "delivery": "result.txt"
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "puax-eval-trace-event/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec", "event_id", "run_id", "trial_id", "trace_id", "span_id", "parent_span_id", "correlation_id", "causation_id", "occurred_at", "monotonic_ms", "event_type", "actor", "data"],
+  "properties": {
+    "spec": { "const": "puax-eval-trace-event/v1" },
+    "event_id": { "type": "string" },
+    "run_id": { "type": "string" },
+    "trial_id": { "type": "string" },
+    "trace_id": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+    "span_id": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+    "parent_span_id": { "type": ["string", "null"], "pattern": "^[a-f0-9]{16}$" },
+    "correlation_id": { "type": "string" },
+    "causation_id": { "type": ["string", "null"] },
+    "occurred_at": { "type": "string" },
+    "monotonic_ms": { "type": "number", "minimum": 0 },
+    "event_type": { "type": "string" },
+    "name": { "type": "string" },
+    "status": { "type": "string" },
+    "actor": { "type": "string" },
+    "data": { "type": "object" }
+  }
+}

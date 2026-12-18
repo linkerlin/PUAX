@@ -1,0 +1,6 @@
+{
+  "service": "puax-eval",
+  "port": 8080,
+  "features": ["diagnosis", "verification"],
+  "retries": 2
+}

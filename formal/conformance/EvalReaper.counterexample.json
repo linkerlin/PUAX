@@ -1,0 +1,10 @@
+{
+  "spec": "puax-formal-counterexample/v1",
+  "model": "EvalReaperBaseline",
+  "invariant": "NoEarlyReap",
+  "actions": ["Reap(running)"],
+  "implementation_regression": "evals/test-eval-docker.js#timeout force-cleans the named container; independent reaper cleans after worker SIGKILL",
+  "target_model": "EvalReaper",
+  "target_result": "PASS",
+  "liveness": "EventuallyRemoved"
+}

@@ -88,6 +88,9 @@ function buildScorecard(scenarios, resultsDir) {
 
   return {
     generated_at: new Date().toISOString(),
+    evidence_scope: 'response_only',
+    effect_status: 'EXPLORATORY_RESPONSE_ONLY',
+    limitations: ['Single-response text analysis only; no agent tool loop or final environment assertion.'],
     results_dir: resultsDir,
     scenario_count: scenarios.length,
     record_count: records.length,

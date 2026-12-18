@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "puax-eval-report/v1",
+  "type": "object",
+  "required": ["spec", "run_id", "experiment", "mode", "evidence_scope", "effect_status", "gate_status", "planned_trials", "total_trials", "committed_trials", "incomplete_trial_ids", "real_trials", "vts", "cells", "pairings", "limitations"],
+  "properties": {
+    "spec": { "const": "puax-eval-report/v1" },
+    "run_id": { "type": "string" },
+    "experiment": { "type": "object" },
+    "mode": { "type": "string", "enum": ["mock", "live", "replay", "shadow", "canary"] },
+    "evidence_scope": { "type": "string" },
+    "effect_status": { "type": "string" },
+    "gate_status": { "type": "string", "enum": ["PASS", "FAIL", "UNKNOWN"] },
+    "planned_trials": { "type": "integer", "minimum": 1 },
+    "total_trials": { "type": "integer", "minimum": 0 },
+    "committed_trials": { "type": "integer", "minimum": 0 },
+    "incomplete_trial_ids": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "real_trials": { "type": "integer", "minimum": 0 },
+    "vts": {
+      "type": "object",
+      "required": ["pass", "fail", "unknown"],
+      "properties": {
+        "pass": { "type": "integer", "minimum": 0 },
+        "fail": { "type": "integer", "minimum": 0 },
+        "unknown": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "cells": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["task_id", "arm", "n", "c", "k", "pass", "fail", "unknown", "planned", "incomplete"],
+        "properties": {
+          "task_id": { "type": "string" },
+          "arm": { "type": "string" },
+          "n": { "type": "integer", "minimum": 0 },
+          "c": { "type": "integer", "minimum": 0 },
+          "k": { "type": "integer", "minimum": 1 },
+          "pass": { "type": "integer", "minimum": 0 },
+          "fail": { "type": "integer", "minimum": 0 },
+          "unknown": { "type": "integer", "minimum": 0 },
+          "planned": { "type": "integer", "minimum": 1 },
+          "incomplete": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "pairings": { "type": "array" },
+    "limitations": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "puax-eval-case/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec", "case_id", "source", "privacy", "status", "failure_mode", "attribution", "task_refs", "run_refs", "created_at", "updated_at"],
+  "properties": {
+    "spec": { "const": "puax-eval-case/v1" },
+    "case_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+    "source": { "type": "string", "enum": ["feedback", "monitoring", "patrol", "random_sample", "community"] },
+    "privacy": { "type": "string", "enum": ["synthetic", "redacted", "private_local"] },
+    "status": { "type": "string", "enum": ["captured", "triaged", "reproduced", "attributed", "task_candidate", "promoted", "rejected", "fixed", "regressed", "closed"] },
+    "failure_mode": { "type": "string" },
+    "attribution": { "type": ["string", "null"] },
+    "task_refs": { "type": "array", "items": { "type": "string" } },
+    "run_refs": { "type": "array", "items": { "type": "string" } },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  }
+}

@@ -46,6 +46,10 @@ jobs:
       - name: Publish current UX / formal / adversarial scorecard to job log
         run: node evals/scorecard.js
 
+      - name: Run scheduled evaluation soak
+        if: github.event_name == 'schedule'
+        run: node --expose-gc evals/test-eval-soak.js
+
   # 2. MCP Server 跨平台与跨 Node 版本测试矩阵
   mcp-server:
     name: MCP Server (${{ matrix.os }} - Node ${{ matrix.node-version }})

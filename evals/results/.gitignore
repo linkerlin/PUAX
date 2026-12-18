@@ -5,3 +5,7 @@
 # AMB Live 战报为运行产物（--mock 时为演练值），不入版本库，
 # 免被外引为「战绩」。真实评测请由 evals/amb-live.js 现跑现看。
 amb-live-report.md
+
+# 可执行 Harness 的完整工作区、Trace、命令日志与提交证据仅保留本地
+runs/
+latest/

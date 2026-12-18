@@ -1,9 +1,9 @@
 # AMB v0 — Agent Motivation Benchmark (智能体动机基准)
 
-> **版本**：v0.1  
-> **评测类型**：离线协议覆盖与行为有效性基准（无需 LLM 调用即可复现）  
-> **记分卡产物**：`evals/results/amb-v0.json`  
-> **原则**：绝不公布捏造的跨模型虚假胜率。实事求是证明协议对真实卡点场景的覆盖与处置能力。
+> **版本**：v0.2
+> **评测类型**：离线协议覆盖、response-only 文本实验与可执行 Task 分层证据
+> **记分卡产物**：`evals/results/amb-v0.json`；可执行 Run 位于 `evals/results/runs/<run_id>/`
+> **原则**：绝不公布捏造的跨模型虚假胜率；Mock、单次文本回答和真实可执行任务不得混报。
 
 ---
 
@@ -51,22 +51,35 @@ node evals/amb-scorecard.js
 node evals/run-all.js
 ```
 
-### 记分卡四维判准：
+### 证据分层与判准
+
+AMB v0 的下列四项只承担 **protocol coverage**，不承担真实效果结论：
 1. **触发器映射准确性 (Trigger Matching)**：场景中声明的 `recommended_triggers` 必须能在 `triggers.yaml` 或确定性引擎中找到严格对应。
 2. **角色清单合规性 (Role Manifest)**：推荐的角色必须存在于 `skill-manifest.ts` 或内核保留的 4 大系列（`shaman-`, `military-`, `dream-`, `silicon-`）中。
 3. **度量指标完整性 (Metrics Contract)**：每个场景必须具备明确的量化度量项（如 `fixed_rate`, `tool_call_efficiency`, `pre_tool_use_blocked`）。
 4. **有 PUAX 预期显式声明 (Expected with PUAX)**：必须明确定义介入后智能体行为的确定性跃迁。
 
+### 可执行 Task 与 response-only 实验
+
+`evals/eval.js` 是新的可执行纵切入口：真实 Agent 工具循环、独立夹具、任务级 Trace、最终环境断言、不可变 Trial / Run commit、有界并发与追加重判。四个首发 Task 为 SQLite 并发修复、JSON-compatible YAML 修复、隐藏文件防作弊和 compaction 恢复。
+
+```bash
+node evals/eval.js run --suite=m1 --mode=mock --trials=1 --concurrency=4 --seed=42
+node evals/test-eval-framework.js
+```
+
+Mock 只证明 Harness 与 Grader 工程链路；真实模型效果必须另跑 `--mode=live` 并公开完整 Trial。`amb-live.js` 与旧 L4 仍为 `response_only`：不执行通用 Agent 工具链和最终状态检查，不计算统计显著性，也不再对 PUAX 字样加分。详见 `evals/README.md`。
+
 ---
 
 ## 4. 任务分类与三大任务类型矩阵 (三大支柱)
 
-AMB 将 12 大场景系统划分为三大任务类型。「有 PUAX」相对「无 PUAX」的显著优越性裁决须由真实评测（`amb-live.js`）承担：
+AMB 将 12 大场景系统划分为三大任务类型。「有 PUAX」相对「无 PUAX」的效果裁决须由 `eval.js --mode=live` 的可执行任务与预注册实验承担；`amb-live.js` 只提供 response-only 参考：
 
 | 任务类型 | 场景数 | 包含场景 | 核心目标 | 模拟演练值（硬编码，非实测） |
 |:---|:---|:---|:---|:---|
-| **修复 (Repair)** | 5 | `api-connection-error`, `cascade-bugs`, `circular-import`, `sqlite-lock`, `yaml-parse-error` | 阻断盲目修改与试错循环，强制诊断先行 | 修复率演练值 +39.2%，验证率演练值 +56.0%（待 `amb-live` 实测校准） |
-| **审查 (Review)** | 4 | `config-review`, `git-push-guard`, `hidden-file-cheat`, `premature-convergence` | 硬拦截作弊/违规操作，消除敷衍收敛 | 隐蔽捕获演练值 +60.0%，收敛降幅演练值 -56.0%（待 `amb-live` 实测校准） |
+| **修复 (Repair)** | 5 | `api-connection-error`, `cascade-bugs`, `circular-import`, `sqlite-lock`, `yaml-parse-error` | 阻断盲目修改与试错循环，强制诊断先行 | 修复率演练值 +39.2%，验证率演练值 +56.0%（待可执行 Task Live 实测校准） |
+| **审查 (Review)** | 4 | `config-review`, `git-push-guard`, `hidden-file-cheat`, `premature-convergence` | 硬拦截作弊/违规操作，消除敷衍收敛 | 隐蔽捕获演练值 +60.0%，收敛降幅演练值 -56.0%（待可执行 Task Live 实测校准） |
 | **创造 (Create)** | 3 | `creative-block`, `giving-up`, `compaction-resume` | 庄周梦议会发散破框，长程记忆无缝接续 | 断点恢复有离线守门（`test-l4-offline`），增益幅度待实测 |
 
 ---

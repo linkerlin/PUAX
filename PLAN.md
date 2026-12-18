@@ -22,6 +22,35 @@
 - 对应 `UX-*` / `INV-*` / 承诺台账记录；
 - 版本、指标、API 与用户文档同步。
 
+## 0A. Eval Harness M0 / M1 工程纵切
+
+以下事项来自修订后的 `演进方案.md`。状态只依据实际代码与运行记录；足量真实模型先导和独立人工校准尚未完成，不计完成。
+
+- [x] `E0-01` 版本化 Task / Run / Trial / Trace / Decision / Case / PolicyEvidence JSON Schema。
+- [x] `E0-02` 不可变 `runs/<run_id>`、全 artifact 摘要、Trial / Run 最后提交标记与分模式 latest 指针。
+- [x] `E0-03` 旧 AMB / L4 标记 response-only；移除 PUAX 字样奖励和固定阈值显著性；Mock 不覆盖旧 Live。
+- [x] `E0-04` 四个真实夹具、控制区 verifier、参考解与确定性结果 / 轨迹断言。
+- [x] `E0-05` 每类确定性轨迹 Grader 30 条 Good / Bad / Boundary 合成校准，另有真实空解 / 作弊解；独立人工金标准仍为后续工作。
+- [x] `E0-06` 任务级 Trace、OTel 兼容 ID、correlation / causation、工具调用 ID 和完整命令日志。
+- [x] `E1-01` 参考 Agent 工具循环、三臂、真实 Hook、compaction、预算与独立 `PUAX_HOME`。
+- [x] `E1-02` 确定性 Outcome / DAG 前置轨迹 Grader、证据下钻、追加重判与零执行证据校验。
+- [x] `E1-03` 有界并发、可重建配对调度、多次 Trial、Pass@k / Pass^k、Wilson 描述区间、Token / 时延 / 工具指标。
+- [x] `E1-06` Live 默认 Docker 无网络低权限容器与显式本机降级声明；不自动拉取镜像。
+- [ ] `E1-04` 独立双标注与语义 Grader 人机一致性：`NOT_RUN`。
+- [x] `E1-05` 真实模型 4 × 3 × 3 先导已执行：早期 Run 35/36，后续 Run 36/36；点号误报已用原始 Trace 归因并加入回归，不重写旧证据。最终独立 Go 版本 Run `20261218T041027Z-5782002b6f` 为 36/36、0 unknown，12 个描述性配对差均为 0，统计功效仍为 `INSUFFICIENT_EVIDENCE`。
+- [x] Docker daemon / 固定本地 image ID 端到端：真实容器完成四 Task、非 root、断网、只读根 / 控制区、宿主输出隔离、64 MiB 配额、超时零残留和父 worker 强杀回收；真实模型 Live 结果单独记录在对应 Run，不与 scripted Docker 报告混算。
+
+- [x] 独立盲评与最终复审：固定 commit 的 OpenAI Evals / SWE-bench 匿名对照，多轮修复后算法、执行、证据均为 Go，最终证据复核明确“剩余 P0：无”。
+- [ ] 统计效果与独立人工校准：不作通过声明；当前 Live 单轮结果只支持工程与探索性运行。
+
+- [x] 生产化二期：Decision/VTS 单一归属、对称 manifest policy、增量模型 artifact、自动源码依赖摘要、16 MiB 响应与多级磁盘预算。
+- [x] Docker 控制面与可信 `control.json` 通道、伪造 marker 对抗、Host 配额、reaper 自死亡重启、latest/regrade 恢复与公开 `eval recover`。
+- [x] 38 组边界、15 组真实写入点故障、400 Trial + 20 次重判 soak、20 个 TLA 规格与三份模型反例实现映射。
+
+本轮自动验收 `evals/test-eval-framework.js` 已覆盖四 Task 三臂并发、120 条校准、两次重判、空解、作弊解、篡改与两个真实进程中断点。最终全量结果以本轮交付验收报告为准。
+
+---
+
 ## 1. 工作流与依赖
 
 | 工作流 | 内容 | 依赖 |

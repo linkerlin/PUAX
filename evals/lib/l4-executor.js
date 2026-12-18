@@ -59,6 +59,8 @@ async function executeScenarioRun({ scenario, variant, dryRun = false, resultsDi
     scenario_id: scenario.id,
     scenario_name: scenario.name,
     variant,
+    evidence_scope: 'response_only',
+    effect_status: 'EXPLORATORY_RESPONSE_ONLY',
     recorded_at: new Date().toISOString(),
     task_prompt: scenario.task_prompt,
     metrics: Object.fromEntries(METRIC_KEYS.map(k => [k, metrics[k] ?? 0])),

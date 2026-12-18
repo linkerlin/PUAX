@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "puax-eval-policy-evidence/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec", "evidence_id", "run_id", "report_sha256", "mode", "status", "real_trials", "effect", "required_gates", "created_at", "valid_for"],
+  "properties": {
+    "spec": { "const": "puax-eval-policy-evidence/v1" },
+    "evidence_id": { "type": "string" },
+    "run_id": { "type": "string" },
+    "report_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "mode": { "type": "string", "enum": ["live", "canary"] },
+    "status": { "type": "string", "enum": ["valid", "stale", "invalid", "insufficient"] },
+    "real_trials": { "type": "integer", "minimum": 0 },
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "estimate", "interval", "method"],
+      "properties": {
+        "metric": { "type": "string" },
+        "estimate": { "type": ["number", "null"] },
+        "interval": { "type": ["array", "null"], "items": { "type": "number" } },
+        "method": { "type": "string" }
+      }
+    },
+    "required_gates": { "type": "object" },
+    "created_at": { "type": "string" },
+    "valid_for": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_set", "model", "policy_digest"],
+      "properties": {
+        "task_set": { "type": "string" },
+        "model": { "type": "string" },
+        "policy_digest": { "type": "string" }
+      }
+    }
+  }
+}

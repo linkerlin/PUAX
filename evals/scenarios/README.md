@@ -1,6 +1,6 @@
 # 行为基准场景定义
 
-每个场景 JSON 可被 `validate-scenarios.js` 校验，也可供未来自动化 eval runner 消费。
+旧场景 JSON 供 `validate-scenarios.js` 和 legacy L4 runner 使用；具有真实环境、verifier 和证据提交的 Task 位于 `evals/tasks/`。
 
 ## 场景文件
 

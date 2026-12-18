@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "puax-eval-grader-decision/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec", "decision_id", "run_id", "trial_id", "task_id", "rubric_id", "result", "grader", "required", "evidence_refs", "unknown_reason", "review_status"],
+  "properties": {
+    "spec": { "const": "puax-eval-grader-decision/v1" },
+    "decision_id": { "type": "string" },
+    "run_id": { "type": "string" },
+    "trial_id": { "type": "string" },
+    "task_id": { "type": "string" },
+    "rubric_id": { "type": "string" },
+    "result": { "type": "string", "enum": ["pass", "fail", "unknown"] },
+    "grader": { "type": "string" },
+    "required": { "type": "boolean" },
+    "evidence_refs": { "type": "array", "items": { "type": "string" } },
+    "unknown_reason": { "type": ["string", "null"] },
+    "review_status": { "type": "string", "enum": ["not_required", "pending", "confirmed", "disputed"] }
+  }
+}

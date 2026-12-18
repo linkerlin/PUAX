@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "puax-eval-run/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec", "run_id", "mode", "evidence_scope", "created_at", "task_set", "tasks", "arms", "trials_per_task", "config", "config_sha256", "status", "effect_status"],
+  "properties": {
+    "spec": { "const": "puax-eval-run/v1" },
+    "run_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+    "mode": { "type": "string", "enum": ["mock", "live", "replay", "shadow", "canary"] },
+    "evidence_scope": { "type": "string", "enum": ["executable_task", "response_only", "protocol"] },
+    "created_at": { "type": "string" },
+    "completed_at": { "type": "string" },
+    "task_set": { "type": "string" },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "version", "fixture_sha256", "task_sha256"],
+        "properties": {
+          "id": { "type": "string" },
+          "version": { "type": "string" },
+          "fixture_sha256": { "type": "string" },
+          "task_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        }
+      }
+    },
+    "arms": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["without_puax", "with_puax", "sham_instruction"] } },
+    "trials_per_task": { "type": "integer", "minimum": 1 },
+    "config": { "type": "object" },
+    "config_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "status": { "type": "string", "enum": ["running", "completed", "failed", "unknown"] },
+    "effect_status": { "type": "string", "enum": ["EXPLORATORY_MOCK", "EXPLORATORY_RESPONSE_ONLY", "EXPLORATORY_LIVE", "INSUFFICIENT_EVIDENCE", "NOT_RUN"] },
+    "report_ref": { "type": "string" }
+  }
+}

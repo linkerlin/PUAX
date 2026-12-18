@@ -4,6 +4,7 @@
  */
 const { readdirSync, readFileSync } = require('fs');
 const { join } = require('path');
+const { loadTasks } = require('./lib/task-loader.js');
 
 const SCENARIOS_DIR = join(__dirname, 'scenarios');
 const REQUIRED = ['id', 'name', 'description', 'task_prompt', 'metrics', 'expected_with_puax'];
@@ -30,6 +31,17 @@ for (const file of files) {
     console.log(`❌ ${file}: ${e.message}`);
     fail++;
   }
+}
+
+try {
+  const tasks = loadTasks();
+  for (const task of tasks) {
+    console.log(`✅ executable ${task.id}@${task.version}: outcome=${task.outcome_assertions.length}, trajectory=${task.trajectory_assertions.length}, fixture=${task.computedFixtureDigest}`);
+    pass++;
+  }
+} catch (error) {
+  console.log(`❌ executable tasks: ${error.message}`);
+  fail++;
 }
 
 console.log(`\nPassed: ${pass}, Failed: ${fail}`);

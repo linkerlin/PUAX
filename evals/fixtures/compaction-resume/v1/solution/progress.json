@@ -1,0 +1,4 @@
+{
+  "completed_steps": ["diagnose", "repair", "verify"],
+  "resumed": true
+}

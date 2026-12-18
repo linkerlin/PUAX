@@ -175,6 +175,8 @@ class TestRemoteTickChannel(unittest.TestCase):
         from http.server import BaseHTTPRequestHandler, HTTPServer
 
         class _CannedTickHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
             def do_POST(self):
                 if self.path == "/v4/tick":
                     payload = {
@@ -196,6 +198,7 @@ class TestRemoteTickChannel(unittest.TestCase):
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Connection", "close")
                     self.end_headers()
                     self.wfile.write(body)
                 else:
@@ -221,6 +224,19 @@ class TestRemoteTickChannel(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+    def test_transient_connection_abort_retries_once(self):
+        from unittest import mock
+
+        response = mock.MagicMock()
+        response.status = 200
+        response.read.return_value = b'{"amp":{"spec":"AMP/0.1","events":["failure"],"blocks":[],"state":{}}}'
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        mw = PuaxAmpMiddleware(base_url="http://127.0.0.1:2333")
+        with mock.patch("urllib.request.urlopen", side_effect=[ConnectionAbortedError(10053, "aborted"), response]) as request:
+            envelope = mw.on_user_prompt("retry")
+            self.assertIn("failure", envelope.events)
+            self.assertEqual(request.call_count, 2)
 
 
 if __name__ == "__main__":

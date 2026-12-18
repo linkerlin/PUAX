@@ -9,6 +9,7 @@ Zero-dependency client for Python Agent Orchestrators (CrewAI, LangGraph, AutoGe
 import json
 import os
 import re
+import time
 import urllib.request
 import urllib.error
 from dataclasses import dataclass, field
@@ -115,20 +116,27 @@ class PuaxAmpMiddleware:
             return None
         if host not in allowed_hosts and os.environ.get("PUAX_AMP_ALLOW_REMOTE") != "1":
             return None
-        try:
-            data = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(
-                url,
-                data=data,
-                headers={"Content-Type": "application/json", "Accept": "application/json"},
-                method="POST"
-            )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                if resp.status == 200:
-                    return json.loads(resp.read().decode("utf-8"))
-        except Exception:
-            # 本地服务器未启动时，优雅降级为本地离线内核运算
-            pass
+        for attempt in range(3):
+            try:
+                data = json.dumps(payload).encode("utf-8")
+                req = urllib.request.Request(
+                    url,
+                    data=data,
+                    headers={"Content-Type": "application/json", "Accept": "application/json", "Connection": "close"},
+                    method="POST"
+                )
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    if resp.status == 200:
+                        return json.loads(resp.read().decode("utf-8"))
+                    return None
+            except (ConnectionAbortedError, ConnectionResetError):
+                if attempt < 2:
+                    time.sleep(0.05 * (attempt + 1))
+                    continue
+                return None
+            except Exception:
+                # 本地服务器未启动时，优雅降级为本地离线内核运算
+                return None
         return None
 
     def on_user_prompt(self, prompt: str, session_id: Optional[str] = None) -> AmpEnvelope:

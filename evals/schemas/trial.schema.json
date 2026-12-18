@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "puax-eval-trial/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec", "trial_id", "run_id", "task_id", "task_version", "arm", "attempt", "status", "vts", "started_at", "ended_at", "fixture_sha256", "trace_ref", "state_ref", "decisions_ref", "model_rounds", "tool_calls", "usage", "timing_ms", "error"],
+  "properties": {
+    "spec": { "const": "puax-eval-trial/v1" },
+    "trial_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+    "run_id": { "type": "string" },
+    "task_id": { "type": "string" },
+    "task_version": { "type": "string" },
+    "arm": { "type": "string", "enum": ["without_puax", "with_puax", "sham_instruction"] },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "status": { "type": "string", "enum": ["completed", "failed", "unknown"] },
+    "vts": { "type": "string", "enum": ["pass", "fail", "unknown"] },
+    "started_at": { "type": "string" },
+    "ended_at": { "type": "string" },
+    "fixture_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "trace_ref": { "type": "string" },
+    "state_ref": { "type": "string" },
+    "decisions_ref": { "type": "string" },
+    "model_rounds": { "type": "integer", "minimum": 0 },
+    "tool_calls": { "type": "integer", "minimum": 0 },
+    "usage": { "type": "object" },
+    "timing_ms": { "type": "integer", "minimum": 0 },
+    "error": { "type": ["string", "null"] },
+    "error_code": { "type": ["string", "null"] },
+    "intervention": { "type": "object" },
+    "intervention_total": { "type": "integer", "minimum": 0 }
+  }
+}

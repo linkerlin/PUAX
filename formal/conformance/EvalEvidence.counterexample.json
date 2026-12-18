@@ -1,0 +1,9 @@
+{
+  "spec": "puax-formal-counterexample/v1",
+  "model": "EvalEvidenceBaseline",
+  "invariant": "NoCrossRunAccepted",
+  "actions": ["Stage(r1)", "Commit(r1)", "CopyCommitted(r1,r2)", "Accept(r2)"],
+  "implementation_regression": "evals/test-eval-boundaries.js#cross-run trial replay is rejected before completion",
+  "target_model": "EvalEvidence",
+  "target_result": "PASS"
+}

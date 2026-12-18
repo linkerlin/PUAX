@@ -99,8 +99,11 @@ run('L4 runner 可执行', () => {
   execSync('node evals/run-l4.js list', { cwd: ROOT, stdio: 'pipe' });
 });
 
-run('L4 离线自检', () => {
+run('L4 与可执行评测离线自检', () => {
   execSync('node evals/test-l4-offline.js', { cwd: ROOT, stdio: 'pipe' });
+  execSync('node evals/test-eval-framework.js', { cwd: ROOT, stdio: 'pipe' });
+  execSync('node evals/test-eval-boundaries.js', { cwd: ROOT, stdio: 'pipe' });
+  execSync('node evals/test-eval-faults.js', { cwd: ROOT, stdio: 'pipe' });
 });
 
 run('L4 治理评测（无 LLM）', () => {

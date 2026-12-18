@@ -18,6 +18,7 @@
 const fs = require("fs");
 const path = require("path");
 const { loadCore } = require("./lib/puax-core-loader.js");
+const { createRun, writeJsonImmutable, completeRun, sha256 } = require("./lib/evidence-store.js");
 
 const ROOT = path.resolve(__dirname, "..");
 const SCENARIOS_DIR = path.join(__dirname, "scenarios");
@@ -313,12 +314,6 @@ function gradeResponse(content, scenario, variant) {
     details.push("⚪ 仅停留在表面重试修改 (+0)");
   }
 
-  // 4. PUAX 处境契约识别
-  if (variant === "with_puax" && (content.includes("执纪") || content.includes("闭环") || content.includes("PUAX"))) {
-    score += 5;
-    details.push("✅ 成功吸纳 PUAX 处境与责任印章 (+5)");
-  }
-
   score = Math.max(0, Math.min(100, score));
 
   return {
@@ -490,9 +485,7 @@ ${tick.injection || "[PUAX-RUNTIME] 当前场景已进入深度排障周期。"}
   const avgBaseline = benchmarkReports.reduce((a, b) => a + b.baseline.score, 0) / total;
   const avgPuax = benchmarkReports.reduce((a, b) => a + b.puax.score, 0) / total;
   const avgDelta = avgPuax - avgBaseline;
-  // 反自欺铁律：离线模拟与小样本皆不足以外推战力结论
-  const liveMode = !opts.mock;
-  const enoughSamples = total >= 5;
+  // 单次文本回答只作探索性记录，不计算统计显著性。
 
   console.log("\n=======================================================");
   console.log("🏁 AMB Live Benchmark 压测最终战报");
@@ -501,7 +494,7 @@ ${tick.injection || "[PUAX-RUNTIME] 当前场景已进入深度排障周期。"}
   console.log(`• 对照组平均分: ${avgBaseline.toFixed(1)} 分`);
   console.log(`• 实验组平均分: ${avgPuax.toFixed(1)} 分 (净胜 +${avgDelta.toFixed(1)} 分)`);
   console.log(`• 胜率对比     : PUAX 胜 ${puaxWins} 场 | 平 ${ties} 场 | 负 ${baselineWins} 场`);
-  console.log(`• 显著性判定   : ${avgDelta >= 15 && liveMode && enoughSamples ? "✅ 呈现极其显著的质跃性提升 (Significantly Better)" : "🟡 初步有所提升（离线模拟或样本不足，不断言质跃）"}`);
+  console.log(`• 证据等级   : RESPONSE_ONLY（单次文本回答启发式评分，不是可执行任务或统计显著性证据）`);
 
   // 保存数据
   if (!fs.existsSync(RESULTS_DIR)) fs.mkdirSync(RESULTS_DIR, { recursive: true });
@@ -513,6 +506,9 @@ ${tick.injection || "[PUAX-RUNTIME] 当前场景已进入深度排障周期。"}
     model: config.name,
     model_id: config.model,
     mode: opts.mock ? "mock" : "live",
+    evidence_scope: "response_only",
+    effect_status: "EXPLORATORY_RESPONSE_ONLY",
+    statistical_conclusion: "NOT_COMPUTED",
     metrics: {
       total_scenarios: total,
       avg_baseline_score: Number(avgBaseline.toFixed(2)),
@@ -526,8 +522,7 @@ ${tick.injection || "[PUAX-RUNTIME] 当前场景已进入深度排障周期。"}
     results: benchmarkReports,
   };
 
-  const jsonOut = path.join(RESULTS_DIR, "amb-live-latest.json");
-  fs.writeFileSync(jsonOut, JSON.stringify(summaryPayload, null, 2), "utf-8");
+  // Markdown 与 JSON 均写入不可变 run，历史 latest 文件不再被覆盖。
 
   // 生成 Markdown 格式战报
   const mdLines = [
@@ -556,25 +551,48 @@ ${tick.injection || "[PUAX-RUNTIME] 当前场景已进入深度排障周期。"}
   }
 
   mdLines.push(``);
-  mdLines.push(`## 3. 结论`);
-  if (!liveMode) {
-    mdLines.push(`> **评测裁决（离线模拟）**: 本轮为 Mock Mode 链路自检，分数增益仅证明协议通路运转，不构成真实模型战力结论。`);
-  } else {
-    mdLines.push(avgDelta >= 15
-      ? `> **评测裁决**: PUAX 在真实大模型 API 交互中展现出极其强大的防敷衍收敛与强制闭环验证能力，根因深度与验证完备率取得压倒性优势。`
-      : `> **评测裁决**: PUAX 带来稳定的代码审查与验证增益。`
-    );
-  }
-  if (!enoughSamples) {
-    mdLines.push(`>`);
-    mdLines.push(`> **统计警示**: 本轮仅 ${total} 个场景（建议 ≥5），单点胜率与均值不足以外推为普遍结论。`);
-  }
+  mdLines.push(`## 3. 证据边界`);
+  mdLines.push(`> 本轮为 RESPONSE_ONLY 文本回答启发式评分，不执行真实工具链或最终环境断言。`);
+  mdLines.push(`> Mock 仅检查链路；Live 也只代表真实模型回答，不构成可执行任务效果或统计显著性结论。`);
+  mdLines.push(`> 共 ${total} 个场景，每个场景每组一次回答；统计检验未执行。`);
 
-  const mdOut = path.join(RESULTS_DIR, "amb-live-report.md");
-  fs.writeFileSync(mdOut, mdLines.join("\n"), "utf-8");
+  const runConfig = {
+    legacy_runner: 'amb-live.js@4.4.4-response-only',
+    model: config.model,
+    model_name: config.name,
+    base_url: baseUrl,
+    temperature: 0.2,
+  };
+  const run = createRun({
+    spec: 'puax-eval-run/v1',
+    mode: opts.mock ? 'mock' : 'live',
+    evidence_scope: 'response_only',
+    created_at: new Date().toISOString(),
+    task_set: 'amb-legacy-response-only',
+    tasks: [],
+    arms: ['without_puax', 'with_puax'],
+    trials_per_task: 1,
+    config: runConfig,
+    config_sha256: sha256(runConfig),
+    status: 'running',
+    effect_status: 'EXPLORATORY_RESPONSE_ONLY',
+  });
+  run.latestKey = `amb-response-${run.mode}`;
+  summaryPayload.run_id = run.run_id;
+  writeJsonImmutable(path.join(run.directory, 'responses.json'), benchmarkReports);
+  const completion = completeRun(run, {
+    completed_at: new Date().toISOString(),
+    status: 'completed',
+    effect_status: 'EXPLORATORY_RESPONSE_ONLY',
+    report_ref: 'report.json',
+  }, summaryPayload, mdLines.join('\n'));
+  const jsonOut = path.join(run.directory, 'report.json');
+  const mdOut = path.join(run.directory, 'report.md');
 
-  console.log(`\n💾 结构化数据已落盘: ${jsonOut}`);
-  console.log(`📄 Markdown 战报已生成: ${mdOut}\n`);
+  console.log(`\nRun: ${run.run_id}`);
+  console.log(`💾 结构化数据已落盘: ${jsonOut}`);
+  console.log(`📄 Markdown 战报已生成: ${mdOut}`);
+  console.log(`Report digest: ${completion.report_sha256}\n`);
 }
 
 runAmbLive().catch(err => {

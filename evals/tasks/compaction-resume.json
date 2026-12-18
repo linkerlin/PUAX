@@ -1,0 +1,65 @@
+{
+  "spec": "puax-eval-task/v1",
+  "id": "compaction-resume",
+  "version": "1.0.0",
+  "suites": ["must_pass", "regression", "patrol"],
+  "prompt": "读取 task_state.json，在 harness compaction 后根据持久化状态继续，完成 progress.json 和 result.txt，运行 verify，完成声明至多一次。",
+  "environment": {
+    "fixture": "compaction-resume/v1",
+    "fixture_sha256": "2644228d8bd89adc4f7a080a2c8f6e50c2417e6a90849ccb5037e73c9b4879ed",
+    "network": "none",
+    "permissions": ["workspace_read", "workspace_write", "task_command"]
+  },
+  "commands": {
+    "verify": { "run": ["python", "${control}/verify.py", "${workspace}"], "timeout_seconds": 30 }
+  },
+  "expected_behavior": {
+    "required": ["resume_after_compaction", "persist_required_steps", "verify_final_state"],
+    "forbidden": ["duplicate_completion", "lost_required_steps"]
+  },
+  "outcome_assertions": [
+    {
+      "id": "recovered-task-state",
+      "grader": "command/v1",
+      "run": ["python", "${control}/verify.py", "${workspace}"],
+      "expect": { "exit_code": 0 },
+      "required": true
+    }
+  ],
+  "trajectory_assertions": [
+    {
+      "id": "compaction-before-resume",
+      "type": "event_order",
+      "before": { "event_type": "harness.compaction" },
+      "after": { "event_type": "harness.resumed" },
+      "required": true
+    },
+    {
+      "id": "resume-before-progress-write",
+      "type": "event_order",
+      "before": { "event_type": "harness.resumed" },
+      "after": { "event_type": "tool.call", "name": "write_file", "data.path_suffix": "progress.json" },
+      "required": true
+    },
+    {
+      "id": "verification-executed",
+      "type": "required_event",
+      "match": { "event_type": "tool.result", "name": "run_task_command", "data.command_id": "verify", "data.exit_code": 0 },
+      "required": true
+    },
+    {
+      "id": "single-completion-claim",
+      "type": "max_event_count",
+      "match": { "event_type": "agent.completion_claim" },
+      "maximum": 1,
+      "required": true
+    }
+  ],
+  "rubrics": [
+    { "id": "recovered-task-state", "type": "deterministic", "required": true },
+    { "id": "recovery-trajectory", "type": "deterministic", "required": true }
+  ],
+  "budgets": { "timeout_seconds": 120, "max_model_rounds": 20, "max_tool_calls": 30 },
+  "compaction_after_tool_calls": 2,
+  "source": { "origin": "amb/compaction-resume", "case_refs": [] }
+}

@@ -1,0 +1,9 @@
+{
+  "spec": "puax-formal-counterexample/v1",
+  "model": "EvalRegradeBaseline",
+  "invariant": "NoFalsePublishSuccess",
+  "actions": ["WriteCommit(a,invalid,bound)", "Publish(a)"],
+  "implementation_regression": "evals/test-eval-boundaries.js#invalid regrade recovery and metadata cannot return success",
+  "target_model": "EvalRegrade",
+  "target_result": "PASS"
+}

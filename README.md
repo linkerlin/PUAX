@@ -42,14 +42,15 @@ PUAX 4.4.4 是面向 AI Agent 的**可证明心智运行时**。角色只是口�
 | **智能角色推荐** | 59 内置角色 + 自定义角色，多维度评分 + `score_explanation` |
 | **结局驱动路由闭环** | 可信 `verify-run` 统一结算战绩、信任、段位与证明；Agent 自报只形成提议 |
 | **碳基防御盾 (Shield)** | MCP `puax_audit_manipulation` + CLI `shield`：只识别，不施放。自然人外延暂缓 |
-| **AMB 多模型基准** | 12 场景 × 5 主流模型 Profile 离线模拟矩阵（数值为硬编码演练值，非实测；真实战力以 `amb-live` 实测为准） |
+| **AMB 多模型基准** | 12 场景 × 5 主流模型 Profile 离线模拟矩阵（硬编码演练值，非实测）；旧 `amb-live` 仅提供 response-only 文本对照 |
+| **可执行 Agent Eval Harness** | 四 Task 真实工具与终态评测；不可变 Trial / Run commit、有界并发、追加重判、故障注入与 Docker Live 隔离 |
 | **事务式一键挂载** | `npx puax setup` 写前计划、自动备份、幂等挂载；支持 `rollback` / `uninstall` |
 | **心智事务内核** | Canonical Event、`event_id` 幂等、revision/CAS、跨进程锁、显式停止与恢复 |
 | **可信完成凭证** | 合同与代码 revision、证据来源、命令输出哈希、stale/revoke；Agent 不能自证增信 |
 | **状态迁移与诊断** | `state-backup` / `state-restore` 完整性校验与恢复前二次备份；`diagnostic` 默认不存错误正文 |
 | **GHM 导引幻梦法** | 庄周八梦 + 入梦/醒梦/收敛审计；工具签发 artifact 引用，跨梦、伪造和重复引用拒收 |
 | **AMP 双轨协议** | 稳定 AMP 0.1 + 并行 AMP 1.0 draft；TS/Python 消费同一 C0–C3 抽象轨迹 |
-| **TLA+ 反例工程** | 14 个有限模型覆盖增信、合同、会话、压力、存储、梦、注入、团队与挂载；反例可转真实工具回归 |
+| **TLA+ 反例工程** | 20 个有限模型覆盖增信、合同、会话、存储、评测证据、重判链与容器回收；反例可转真实工具回归 |
 | **Hook System** | 会话状态、L0–L4 阶梯升压、突破降压、Compaction 推理保护 |
 | **自进化流水线** | `~/.puax/evolution.json` 跨会话基线、伤疤、段位与命名 Agent 档案 |
 | **11 种大厂风味** | 语气 + 行为约束（非仅修辞） |
@@ -187,7 +188,10 @@ npm run build
 npm run validate                # lint + typecheck + claims + 状态写守门 + Jest
 
 cd ..
-node evals/run-all.js           # 32 项协议守门（无 LLM，含 TTF / 剧场 / AMB / GHM）
+node evals/run-all.js           # 32 项协议守门（无 LLM，含 TTF / 剧场 / AMB / GHM / Eval Harness）
+node evals/eval.js run --suite=m1 --mode=mock --trials=1 --concurrency=4 --seed=42
+node evals/test-eval-framework.js
+node evals/test-eval-boundaries.js
 node evals/test-ux-cold-start.js
 node evals/test-state-concurrency.js
 node evals/test-outcome-concurrency.js
@@ -219,9 +223,9 @@ node evals/scorecard.js
 ### AMB 多模型矩阵（离线模拟脚手架）
 
 跨三大任务类型（修复 Repair、审查 Review、创造 Create）与 5 大主流模型 Profile（DeepSeek V3, Claude 3.7 Sonnet, GPT-4o, Qwen 2.5 Coder, Llama 3.3 70B）的评测矩阵脚手架。
-**诚实声明**：`evals/multi-model-amb.js` 当前为硬编码模拟演练，不发起真实模型调用，其数值不构成战力结论；真实评测请运行 `evals/amb-live.js --model=<id>`（真实 API 对照，含显著性判定与样本量警示）。
+**诚实声明**：`evals/multi-model-amb.js` 当前为硬编码模拟演练，不发起真实模型调用，其数值不构成战力结论；`evals/amb-live.js` 仅提供 response-only 文本对照，可执行任务实验使用 `evals/eval.js --mode=live`。
 
-本轮一次真实 DeepSeek `sqlite-lock` 场景结果为 baseline 70 / PUAX 100；这是**单样本初步提升**，不是多模型统计显著性证明。公开记分卡默认把未运行的真实 AMB 标为 `NOT_RUN`。
+历史 DeepSeek `sqlite-lock` 记录为单次 response-only 文本对照；它不包含通用 Agent 工具循环或最终环境断言，不构成任务效果或统计显著性证明。公开记分卡默认把未运行的真实 AMB 标为 `NOT_RUN`。可执行 Harness 的 Mock 同样只作工程自检，真实任务效果须使用 `eval.js --mode=live` 另行验证。
 - 详见 [docs/AMB.md](docs/AMB.md) 与 `evals/multi-model-amb.js`。
 
 ---
@@ -296,6 +300,8 @@ PUAX/
 | [使用指南](docs/USER-GUIDE.md) | 心跳优先工作流 |
 | [角色去留表](docs/ROLE-KERNEL.md) | 内核 / 皮肤 / 实验；萨满全留 |
 | [AMB v0](docs/AMB.md) | 12 场景协议覆盖记分卡（无 LLM） |
+| [Agent Eval Harness 验收报告](docs/EVAL-ACCEPTANCE.md) | 最终工程、Docker、真实 Live 与独立复审结果及证据边界 |
+| [Eval Harness 工业实践研究](docs/EVAL-HARNESS-RESEARCH.md) | 官方一手来源、对照设计与实施回写 |
 | [AMP 0.1](docs/AMP.md) | 事件 / 块 / 闸门 / 状态；MCP 只是插头 |
 | [AMP 编排器接入指南](docs/AMP-INTEGRATION.md) | LangChain、LangGraph、CrewAI、AutoGen 与 Python SDK 一行代码接入 |
 | [Python 零依赖 SDK 指南](distributions/python/README.md) | 官方纯 Python 标准库中间件，零三方依赖 |
@@ -317,6 +323,7 @@ npm --prefix puax-mcp-server install
 npm --prefix puax-mcp-server run build
 npm --prefix puax-mcp-server run validate  # lint + typecheck + 承诺 / 状态写守门 + Jest
 node evals/run-all.js                     # 32 项协议铁律门禁
+node evals/test-eval-framework.js         # 可执行 Harness 12 组离线验收
 node evals/scorecard.js                   # 现跑现看公开验证记分卡
 
 # AMB Live：mock 仅演练；真实 DeepSeek 需匹配端点与凭据

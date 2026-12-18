@@ -26,6 +26,12 @@ const cases = [
   { module: 'TeamTask', expected: 'pass' },
   { module: 'ToolSurface', expected: 'pass' },
   { module: 'HostMount', expected: 'pass' },
+  { module: 'EvalEvidenceBaseline', expected: 'violation', invariant: 'NoCrossRunAccepted' },
+  { module: 'EvalEvidence', expected: 'pass' },
+  { module: 'EvalRegradeBaseline', expected: 'violation', invariant: 'NoFalsePublishSuccess' },
+  { module: 'EvalRegrade', expected: 'pass' },
+  { module: 'EvalReaperBaseline', expected: 'violation', invariant: 'NoEarlyReap' },
+  { module: 'EvalReaper', expected: 'pass' },
 ];
 
 if (!existsSync(jar)) {
