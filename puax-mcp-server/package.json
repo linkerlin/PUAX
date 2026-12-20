@@ -1,6 +1,6 @@
 {
   "name": "puax-mcp-server",
-  "version": "4.4.4",
+  "version": "4.5.0",
   "description": "PUAX MCP Server - AI角色选择、切换和激活服务器（支持 HTTP/SSE 和 STDIO 模式）- 文言文增强版",
   "main": "build/index.js",
   "type": "commonjs",
@@ -14,6 +14,9 @@
     "./outcome-settlement": "./build/core/outcome-settlement.js",
     "./contract-store": "./build/core/contract-store.js",
     "./trusted-verifier": "./build/core/trusted-verifier.js",
+    "./memory-store": "./build/core/memory-store.js",
+    "./memory-wiki": "./build/core/memory-wiki.js",
+    "./dream-consolidator": "./build/core/dream-consolidator.js",
     "./host-setup": "./build/core/host-setup.js",
     "./build/*": "./build/*",
     "./package.json": "./package.json"

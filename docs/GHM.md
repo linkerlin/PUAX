@@ -1,7 +1,7 @@
 # GHM 导引幻梦法（Guided Hallucination Methodology）
 
-> 版本: v3.12.0 | 状态: production ready
-> 学术论著: [docs/GHM-PAPER.md](GHM-PAPER.md) · [README.md](../README.md) · [docs/API.md](API.md) · [演进方案.md](../演进方案.md)
+> 版本: v4.5.0 | 状态: production ready
+> 演进方案: [梦的演进.md](../梦的演进.md)（双梦太极：昼梦发散 × 夜梦巩固） · [docs/GHM-PAPER.md](GHM-PAPER.md) · [README.md](../README.md) · [docs/API.md](API.md) · [演进方案.md](../演进方案.md)
 
 ---
 

@@ -7,6 +7,7 @@ import { verifyCompletion } from './governance.js';
 import { stateManager } from './state-manager.js';
 import { pressureSystem } from './pressure-system.js';
 import { CompletionCredentialStore, completionCredentialStore as defaultCredentialStore, hashCommandOutput } from './completion-credential.js';
+import { MemoryStore, memoryStore as defaultMemoryStore } from './memory-store.js';
 
 export interface TrustedVerificationInput {
   contractId: string;
@@ -17,6 +18,8 @@ export interface TrustedVerificationInput {
   cwd: string;
   attestedAcceptance?: string[];
   timeoutMs?: number;
+  artifactRefs?: string[];
+  memoryScope?: string;
 }
 
 function outputSummary(stdout: string, stderr: string): string {
@@ -32,11 +35,12 @@ function codeRevision(cwd: string): string {
 
 export function runTrustedVerification(
   input: TrustedVerificationInput,
-  dependencies: { contracts?: TaskContractStore; settlements?: OutcomeSettlementStore; credentials?: CompletionCredentialStore } = {},
+  dependencies: { contracts?: TaskContractStore; settlements?: OutcomeSettlementStore; credentials?: CompletionCredentialStore; memory?: MemoryStore } = {},
 ) {
   const contracts = dependencies.contracts || defaultContractStore;
   const settlements = dependencies.settlements || defaultSettlementStore;
   const credentials = dependencies.credentials || defaultCredentialStore;
+  const memory = dependencies.memory || defaultMemoryStore;
   if (!input.sessionId.trim()) throw new Error('PUAX_OUTCOME_ATTRIBUTION_REQUIRED: sessionId 为必填');
   const roleId = input.roleId || stateManager.getSessionState(input.sessionId).activeRole;
   const agentName = input.agentName || 'main';
@@ -114,6 +118,27 @@ export function runTrustedVerification(
   if (verification.verifier_status === 'pass' && settlement.status === 'settled') {
     pressureSystem.handleSuccess(input.sessionId, true);
   }
+  const settledMemoryNotes: string[] = [];
+  if (settlement.status === 'settled' && input.artifactRefs?.length) {
+    const scope = input.memoryScope || (input.sessionId ? `project:${input.sessionId}` : 'global');
+    const evidenceSource = attested.length > 0 ? 'trusted_attestation' : 'runtime_executed';
+    for (const ref of input.artifactRefs) {
+      const note = memory.settleFromTrustedVerification({
+        scope,
+        artifactRef: ref,
+        rule: stored.contract.intent,
+        evidenceSource,
+        evidenceRef: `verification-run:${runId}`,
+        credentialId: credential?.credential_id,
+        contractRevision: stored.revision,
+        codeRevision: revision,
+        success: verification.verifier_status === 'pass',
+        trapWarning: verification.verifier_status === 'fail' ? verification.recommendation : undefined,
+        entities: [roleId],
+      });
+      settledMemoryNotes.push(note.note_id);
+    }
+  }
   return {
     contract_id: input.contractId,
     contract_revision: stored.revision,
@@ -123,6 +148,7 @@ export function runTrustedVerification(
     verification,
     settlement,
     credential,
+    settled_memory_notes: settledMemoryNotes.length > 0 ? settledMemoryNotes : undefined,
     scope: attested.length > 0 ? 'commands_and_operator_attestation' : 'commands_only',
   };
 }

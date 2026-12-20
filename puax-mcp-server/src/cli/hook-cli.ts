@@ -23,6 +23,7 @@ import { runEvolveCycle, normalizeTriggerId, isProcessedEvent } from '../core/ev
 import { tryRunViaHookd } from './hookd.js';
 import { toUserFacingError } from '../utils/user-error.js';
 import { diagnosticStore } from '../core/diagnostic-store.js';
+import { memoryWiki } from '../core/memory-wiki.js';
 
 const logger = getGlobalLogger();
 
@@ -110,10 +111,19 @@ function mergeTick(base: string, sessionId: string, event: 'SessionStart' | 'Use
 }
 
 function handleSessionStart(sessionId: string, eventId?: string): string {
-  const text = buildRestoreContext(sessionId);
-  if (text) {
+  const restore = buildRestoreContext(sessionId);
+  if (restore) {
     stateManager.readBuilderJournal();
   }
+  let memoryIndex = '';
+  try {
+    const scope = sessionId ? `project:${sessionId}` : 'global';
+    memoryIndex = memoryWiki.projectInjectedIndex(scope, 'compact')
+      || memoryWiki.projectInjectedIndex('global', 'compact');
+  } catch {
+    // 记忆读取失败绝不中断会话启动
+  }
+  const text = [restore, memoryIndex].filter(Boolean).join('\n\n');
   return mergeTick(text, sessionId, 'SessionStart', { eventId });
 }
 
@@ -159,12 +169,20 @@ function handlePostToolUse(opts: HookCliOptions): string {
 }
 
 function handlePreCompact(opts: HookCliOptions): string {
+  const sessionId = opts.sessionId || 'hook-cli';
   enhancedTriggerDetector.detect({
-    sessionId: opts.sessionId || 'hook-cli',
+    sessionId,
     eventType: 'PreCompact',
     metadata: opts.metadata
   });
-  return ''; // 状态已写入 journal，无需向宿主注入
+  runEvolveCycle({
+    session_id: sessionId,
+    event_id: opts.eventId,
+    event: 'PreCompact',
+    skip_detect: true,
+    force: true,
+  });
+  return ''; // 状态与 L0/L3 轻巩固已落盘，无需向宿主注入
 }
 
 function handleStop(sessionId: string, eventId?: string): string {
@@ -183,7 +201,7 @@ function handleStop(sessionId: string, eventId?: string): string {
     '<EXTREMELY_IMPORTANT>',
     '[PUAX 会话结束]',
     `本次会话压力峰值 L${state.peakPressureLevel}，失败 ${state.failureCount} 次，触发 ${state.triggerCount} 次。`,
-    '如需反馈与进化基线记录，可调用 puax_end_session 或 puax_evolve。',
+    '已自动执行 Layer A 轻巩固。如需反馈或深度夜梦，可调用 puax_evolve 或执行 npx puax dream consolidate。',
     '</EXTREMELY_IMPORTANT>'
   ].join('\n');
 }

@@ -26,6 +26,7 @@ export const AMP_BLOCKS = [
   '[PUAX-ARENA]',
   '[PUAX-DREAM-COUNCIL]',
   '[PUAX-RUNTIME]',
+  '[PUAX-MEMORY-INDEX]',
 ] as const;
 
 export const AMP_GATES = ['none', 'diagnosis', 'confidence', 'verify', 'pretooluse'] as const;

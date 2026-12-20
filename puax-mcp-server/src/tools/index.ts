@@ -280,6 +280,7 @@ export { listPlatformsTool } from './list-platforms.js';
 export { exportPlatform, exportAllPlatforms, handleExportCommand } from './export-platform.js';
 export { enterDreamscapeTool, awakenTool, convergenceAuditTool, dreamscapeTools } from './dreamscape.js';
 export { puaxThinPromptTool } from './thin-prompt.js';
+export { searchMemoryTool, memoryTools } from './memory.js';
 
 // ============================================================================
 // 统一工具列表
@@ -306,6 +307,7 @@ import { listPlatformsTool } from './list-platforms.js';
 import { customRoleTools } from './custom-role.js';
 import { observabilityTools } from './usage-stats.js';
 import { dreamscapeTools } from './dreamscape.js';
+import { memoryTools } from './memory.js';
 import { puaxTickTool } from './tick.js';
 import { puaxSetArenaTool } from './arena.js';
 import { puaxThinPromptTool } from './thin-prompt.js';
@@ -357,6 +359,9 @@ export const allTools = [
 
   // v3.12 GHM 导引幻梦法（庄周八梦）
   ...dreamscapeTools,
+
+  // v4.5 双梦太极记忆检索（按需揭示随访工具，不入 13 黄金动词默认面）
+  ...memoryTools,
 
   // v4.0 真正的产品：心跳、处境、进化、极简薄注入
   puaxTickTool,

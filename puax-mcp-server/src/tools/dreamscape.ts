@@ -19,6 +19,7 @@ import { randomBytes } from 'crypto';
 import { compileCouncilItinerary, firstCouncilRole } from '../core/dream-council.js';
 import { dreamStore } from '../core/dream-store.js';
 import type { DreamState } from '../core/dream-store.js';
+import { memoryStore } from '../core/memory-store.js';
 
 // ============================================================================
 // 常量
@@ -265,6 +266,9 @@ export const awakenTool = {
     const hypotheses: string[] = [];
     const insights: string[] = [];
     const discarded: string[] = [];
+    const candidateNoteIds: string[] = [];
+
+    const memoryScope = state.sessionId ? `project:${state.sessionId}` : 'global';
 
     for (const artifact of artifacts) {
       // 缺可读格式印的产物强制降级；此检查不单独证明出处。
@@ -280,6 +284,22 @@ export const awakenTool = {
       switch (artifact.category) {
         case 'HYPOTHESIS':
           hypotheses.push(artifact.content);
+          try {
+            const note = memoryStore.saveNote(memoryScope, {
+              status: 'candidate',
+              kind: 'rule',
+              volatility: 'slow',
+              prediction: state.boundary.objective,
+              rule: artifact.content.replace(/^\[DREAM\]\s*/i, '').trim() || artifact.content,
+              evidence_basis: [`dream:${dream_context_ref}`, `artifact:${artifact.artifact_ref}`],
+              dream_context_ref,
+              artifact_ref: artifact.artifact_ref,
+              entities: [state.role],
+            });
+            candidateNoteIds.push(note.note_id);
+          } catch {
+            // 记忆登记失败不阻断随时可醒铁律
+          }
           break;
         case 'INSIGHT':
           insights.push(artifact.content);
@@ -320,11 +340,12 @@ export const awakenTool = {
         },
       },
       handover_notes: handover_notes || '（无未燃尽问题移交）',
+      memory_candidates: candidateNoteIds,
       warning: !quotaMet
         ? `配额未满：实质产物（HYPOTHESIS+INSIGHT）${hypotheses.length + insights.length} 条 < min_hypotheses=${state.boundary.min_hypotheses}。发散不足，建议重梦。`
         : undefined,
       next_step: hypotheses.length > 0
-        ? `① 逐条验证 ${hypotheses.length} 条假设（puax_confidence_check → puax_verify_completion）；② INSIGHT ${insights.length} 条仅存灵感区；③ 未燃尽问题显式移交。`
+        ? `① 逐条验证 ${hypotheses.length} 条假设（puax_confidence_check → puax_verify_completion 仅标 agent_checked → runTrustedVerification 签发 active 凭证方可入 L3）；② INSIGHT ${insights.length} 条仅存灵感区；③ 未燃尽问题显式移交。`
         : '无待验假设。INSIGHT 入灵感区，DISCARDED 归档。',
     };
   },

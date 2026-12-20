@@ -76,9 +76,9 @@ describe("Zod → JSON Schema 转换器", () => {
   });
 });
 
-describe("全量工具契约（50 个）", () => {
+describe("全量工具契约（51 个）", () => {
   it("每个工具的 inputSchema 均为 object 型 JSON Schema", () => {
-    expect(allTools.length).toBe(50);
+    expect(allTools.length).toBe(51);
     for (const tool of allTools as Array<{ name: string; inputSchema?: z.ZodTypeAny }>) {
       const schema = toJsonSchema(tool.inputSchema as z.ZodTypeAny);
       expect(schema.type).toBe("object");

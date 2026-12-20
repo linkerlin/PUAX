@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-21
+
+### Added
+- **双梦太极记忆运行时（全面追平 Anthropic《The components of agent memory》并保留 PUAX 护城河）**：
+  - **L0/L1 可证明记忆底座（`src/core/memory-store.ts`）**：脱敏结构化 Transcript 摘录（`PUAX_MEMORY_FULL_TRANSCRIPT=1` 可开全文）、化学信号显著性标签与加权回放（`salience_tags` / `salience_score`）、50 MB 保底淘汰（绝不丢未巩固高显著性记录）、L1 拒写 `volatility=ephemeral` 瞬时状态、乐观锁 CAS、共享巩固进度日志（`meta/consolidation-log.jsonl`）及旧版 `evolution.json` 只读迁移桥。
+  - **L2 单实体单页 Wiki 与 L3 受控顶层索引（`src/core/memory-wiki.ts`）**：单实体单页 + 字典序锁序与 CAS 防覆写、逐字引证块与 `[[slug]]` 交叉链接、两段式三维反博尔赫斯守卫（16 KB / 3 会话冷启动保护 + 成熟期压缩比/Jaccard 重叠度/悬空链接率）、L3 `MEMORY_INDEX.md` 双硬顶（≤ 200 行且 ≤ 25,600 字节）与 `Wiki + Notes + Transcript` 协同检索。
+  - **夜梦巩固引擎（`src/core/dream-consolidator.ts`）**：Layer A（零 LLM 毫秒级确定性轻巩固，挂载 `Stop`/`PreCompact` 全链路）+ Layer B（坐忘→庖丁→齐物→秋水→薪火深度巩固、Transcript 纠错、Second-Pass 断链修复、预算硬顶自动回滚）、Adaptive Steering 与 Meta-Dreaming 元指令提案/审批分离。
+  - **按需揭示检索工具 `puax_search_memory`（`src/tools/memory.ts`）**：注册至全量工具（50 → 51），不加入 `V4_PUBLIC_VERBS`（坚守 13 黄金动词默认面）。
+  - **CLI 子命令**：`puax dream consolidate`、`puax dream inspect`、`puax dream rollback --id=<id>`、`puax memory search <query>`。
+  - **TLA+ 双规约验证**：新增 `DreamConsolidationBaseline`（违例反例）与 `DreamConsolidation`（穷举通过），TLC 模型总数 20 → 22。
+  - **双栖庄周八梦**：更新 `dream-{zuowang,paoding,qiwu,qiushui,xinhuo}/SKILL.md` 增补文言文夜梦巩固职司（`v1.1.0`，未建 `SKILL.v2.md`）并重跑 `generate-bundle`。
+  - **测试与评测守门**：新增 4 套 Jest 套件与根 `evals/test-dual-dream-memory.js`（根守门 32 → 33）。
+
+### Changed
+- **两段式验真传火链**：`puax_awaken` 将 `HYPOTHESIS` 登记为 L1 `candidate`；`puax_verify_completion`（`agent_supplied`）仅推至 `agent_checked`（禁入 L3）；唯有 `runTrustedVerification()` 签发 `active` 凭证方升格 `verified`，且联动 `evaluateCredential()` 在代码变动或凭证失效时自动降级 `stale`。
+- **Hook 全链路打通**：`hook-cli.ts` 之 `handlePreCompact()` 接入 `runEvolveCycle({ event: 'PreCompact' })`；`handleSessionStart()` 按预算注入精简 L3 索引；清理 `handleStop()` 过期提示名 `puax_end_session`；`evolve-cycle.ts` 停止空闲心跳向 `memory_graph` 机械灌噪。
+- **状态备份扩展**：`state-migration.ts` 原生递归纳入 `memory/` 目录；新增三模块已登记 `scripts/check-state-writes.js`；`AMP_BLOCKS` 增量登记 `[PUAX-MEMORY-INDEX]`。
+
 ## [4.4.4] - 2026-09-18
 
 ### Added

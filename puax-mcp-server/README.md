@@ -4,13 +4,13 @@
 
 | 项 | 值 |
 |---|---|
-| **版本** | 4.4.4 |
+| **版本** | 4.5.0 |
 | **传输** | STDIO / HTTP (Streamable HTTP) |
 | **默认端口** | 2333 |
 | **内置角色** | 59 SKILL + 自定义角色（shaman- 八席全留） |
-| **MCP 工具** | 50（对外主路径 13 动词，旗舰 `puax_thin_prompt` 三档 Token 压缩） |
+| **MCP 工具** | 51（对外主路径 13 动词，旗舰 `puax_thin_prompt` 三档 Token 压缩） |
 | **风味** | 11（`flavor-methodologies.yaml`） |
-| **测试** | 965+ Jest + `evals/run-all.js` 32 项守门 |
+| **测试** | 1235 项 Jest（118 套件）+ `evals/run-all.js` 33 项守门 + 22 个 TLA+ 规约 |
 
 完整变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
@@ -124,6 +124,12 @@ v4 默认请走 `puax_tick`。下列为完整清单（含兼容别名）。
 |------|------|
 | `puax_audit_manipulation` | 逆向识别 6 类人际/职场操控算子，输出四铁律（知情、标记、可醒、必验）防御指引 |
 
+### 双梦太极记忆检索（1，按需揭示）
+
+| 工具 | 说明 |
+|------|------|
+| `puax_search_memory` | 联合检索 L2 单实体 Wiki、L1 结构化笔记与 L0 脱敏 Transcript 摘录（不入 13 黄金动词默认面） |
+
 ### 可观测性（3）
 
 | 工具 | 说明 |
@@ -142,6 +148,7 @@ v4 默认请走 `puax_tick`。下列为完整清单（含兼容别名）。
 | `PUAX_OTEL_ENABLED=1` | 启用 span 写入 `~/.puax/telemetry.jsonl` |
 | `PUAX_OTEL_ENDPOINT` | OTLP/JSON HTTP 导出端点（仅环回主机） |
 | `PUAX_TELEMETRY_DIR` | 遥测目录（默认 `~/.puax`） |
+| `PUAX_MEMORY_FULL_TRANSCRIPT` | `1` 时 L0 保留较长脱敏摘录；默认仅存精炼结构化摘要 |
 
 本地数据文件：
 
@@ -150,6 +157,7 @@ v4 默认请走 `puax_tick`。下列为完整清单（含兼容别名）。
 ├── usage-stats.json      # 匿名工具/角色/触发计数
 ├── telemetry.jsonl       # OTel 兼容 span（可选）
 ├── evolution.json        # 自进化基线
+├── memory/               # L0–L3 双梦太极可证明记忆塔（global / projects/<slug>）
 ├── custom-roles.json     # 自定义角色
 ├── feedback/             # 用户反馈
 └── sessions/             # Hook 会话状态

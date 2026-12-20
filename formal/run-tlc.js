@@ -32,6 +32,8 @@ const cases = [
   { module: 'EvalRegrade', expected: 'pass' },
   { module: 'EvalReaperBaseline', expected: 'violation', invariant: 'NoEarlyReap' },
   { module: 'EvalReaper', expected: 'pass' },
+  { module: 'DreamConsolidationBaseline', expected: 'violation', invariant: 'NoUnverifiedPromotion' },
+  { module: 'DreamConsolidation', expected: 'pass' },
 ];
 
 if (!existsSync(jar)) {

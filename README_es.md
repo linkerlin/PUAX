@@ -1,10 +1,10 @@
 # PUAX — Sistema de Motivación para Agentes de IA
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.4.4-blue.svg" alt="Versión">
+  <img src="https://img.shields.io/badge/version-4.5.0-blue.svg" alt="Versión">
   <img src="https://img.shields.io/badge/status-production%20ready-green.svg" alt="Estado">
   <img src="https://img.shields.io/badge/skills-59-orange.svg" alt="Habilidades">
-  <img src="https://img.shields.io/badge/MCP%20tools-50-purple.svg" alt="Herramientas MCP">
+  <img src="https://img.shields.io/badge/MCP%20tools-51-purple.svg" alt="Herramientas MCP">
   <img src="https://img.shields.io/badge/flavors-11-yellow.svg" alt="Estilos">
 </p>
 

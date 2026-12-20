@@ -32,19 +32,23 @@ function manifestPath(id: string, baseDir?: string): string {
   return join(baseDir || getPuaxHome(), 'migrations', id, 'manifest.json');
 }
 
+function collectDirectory(baseDir: string, subdir: string, out: string[]): void {
+  const root = join(baseDir, subdir);
+  if (!existsSync(root)) return;
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else out.push(relative(baseDir, path));
+    }
+  };
+  walk(root);
+}
+
 function collect(baseDir: string): StateFileEntry[] {
   const files = STATE_FILES.filter(file => existsSync(join(baseDir, file)));
-  const agents = join(baseDir, 'agents');
-  if (existsSync(agents)) {
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const path = join(dir, entry.name);
-        if (entry.isDirectory()) walk(path);
-        else files.push(relative(baseDir, path));
-      }
-    };
-    walk(agents);
-  }
+  collectDirectory(baseDir, 'agents', files);
+  collectDirectory(baseDir, 'memory', files);
   return files.sort().map(path => ({
     relativePath: path,
     sha256: digest(readFileSync(join(baseDir, path), 'utf-8')),

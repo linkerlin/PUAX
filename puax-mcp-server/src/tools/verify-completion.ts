@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { verifyCompletion, type TaskContract } from '../core/governance.js';
 import { taskContractStore } from '../core/contract-store.js';
+import { memoryStore } from '../core/memory-store.js';
 
 const TaskContractSchema = z.object({
   feature_id: z.string(),
@@ -32,6 +33,8 @@ const VerifyCompletionInputSchema = z.object({
   })).describe('验证命令的实际运行结果'),
   agent_claims_complete: z.boolean().describe('Agent 是否声称完成'),
   files_changed: z.array(z.string()).optional().describe('本次修改的文件列表（防 grader gaming）'),
+  artifact_refs: z.array(z.string()).optional().describe('关联的昼梦 artifact_ref（仅标 agent_checked，严禁升格 verified）'),
+  memory_scope: z.string().optional().describe('关联的记忆作用域（默认 global）'),
 });
 
 export const verifyCompletionTool = {
@@ -52,9 +55,19 @@ export const verifyCompletionTool = {
       files_changed: args.files_changed,
     });
 
+    const agentCheckedNoteIds: string[] = [];
+    if (args.artifact_refs?.length) {
+      const scope = args.memory_scope || 'global';
+      for (const ref of args.artifact_refs) {
+        const updated = memoryStore.markAgentChecked(scope, ref, `verifier_status=${result.verifier_status}`);
+        if (updated) agentCheckedNoteIds.push(updated.note_id);
+      }
+    }
+
     return {
       ...result,
       can_mark_complete: false,
+      agent_checked_notes: agentCheckedNoteIds.length > 0 ? agentCheckedNoteIds : undefined,
       recommendation: result.verifier_status === 'pass'
         ? '候选判定通过；证据由 Agent / 调用方提交，不可标记可信完成或推进权威账本。'
         : result.recommendation,

@@ -1,10 +1,10 @@
 # PUAX — 易用性居首的可证明 Agent 心智运行时
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.4.4-blue.svg" alt="Version">
+  <img src="https://img.shields.io/badge/version-4.5.0-blue.svg" alt="Version">
   <img src="https://img.shields.io/badge/status-production%20ready-green.svg" alt="Status">
   <img src="https://img.shields.io/badge/skills-59-orange.svg" alt="Skills">
-  <img src="https://img.shields.io/badge/MCP%20tools-50-purple.svg" alt="MCP Tools">
+  <img src="https://img.shields.io/badge/MCP%20tools-51-purple.svg" alt="MCP Tools">
   <img src="https://img.shields.io/badge/flavors-11-yellow.svg" alt="Flavors">
 </p>
 
@@ -20,7 +20,7 @@
 
 ## 什么是 PUAX？
 
-PUAX 4.4.4 是面向 AI Agent 的**可证明心智运行时**。角色只是口音；真正的产品是处境、闸门、梦，以及支撑它们的可信状态、证据与恢复协议。
+PUAX 4.5.0 是面向 AI Agent 的**可证明心智运行时**。角色只是口音；真正的产品是处境、闸门、梦（昼梦发散 × 夜梦巩固），以及支撑它们的可信状态、证据与恢复协议。
 
 > **首要目标是易用性**：一条命令接入，Agent 零显式 PUAX 调用，首轮真实介入，错误可行动，迁移可回滚，退出可卸载。正确性、安全、证据与隐私是不可让渡的底线。
 
@@ -50,7 +50,8 @@ PUAX 4.4.4 是面向 AI Agent 的**可证明心智运行时**。角色只是口�
 | **状态迁移与诊断** | `state-backup` / `state-restore` 完整性校验与恢复前二次备份；`diagnostic` 默认不存错误正文 |
 | **GHM 导引幻梦法** | 庄周八梦 + 入梦/醒梦/收敛审计；工具签发 artifact 引用，跨梦、伪造和重复引用拒收 |
 | **AMP 双轨协议** | 稳定 AMP 0.1 + 并行 AMP 1.0 draft；TS/Python 消费同一 C0–C3 抽象轨迹 |
-| **TLA+ 反例工程** | 20 个有限模型覆盖增信、合同、会话、存储、评测证据、重判链与容器回收；反例可转真实工具回归 |
+| **双梦太极记忆运行时（v4.5）** | L0 脱敏 Transcript + 显著性加权回放、L1 四要素与两段式验真、L2 单实体 Wiki + 反博尔赫斯守卫、L3 ≤200 行/25 KB 受控顶层索引、Layer A/B 夜梦巩固（详见 [梦的演进.md](梦的演进.md)） |
+| **TLA+ 反例工程** | 22 个有限模型覆盖增信、合同、会话、存储、评测证据、重判链、容器回收与双梦巩固；反例可转真实工具回归 |
 | **Hook System** | 会话状态、L0–L4 阶梯升压、突破降压、Compaction 推理保护 |
 | **自进化流水线** | `~/.puax/evolution.json` 跨会话基线、伤疤、段位与命名 Agent 档案 |
 | **11 种大厂风味** | 语气 + 行为约束（非仅修辞） |
@@ -188,7 +189,7 @@ npm run build
 npm run validate                # lint + typecheck + claims + 状态写守门 + Jest
 
 cd ..
-node evals/run-all.js           # 32 项协议守门（无 LLM，含 TTF / 剧场 / AMB / GHM / Eval Harness）
+node evals/run-all.js           # 33 项协议守门（无 LLM，含 TTF / 剧场 / AMB / GHM / 双梦记忆 / Eval Harness）
 node evals/eval.js run --suite=m1 --mode=mock --trials=1 --concurrency=4 --seed=42
 node evals/test-eval-framework.js
 node evals/test-eval-boundaries.js
@@ -201,7 +202,7 @@ node formal/run-tlc.js --suite extended
 node evals/scorecard.js
 ```
 
-当前复核基线：**114 个 Jest 套件、1216 项测试通过；根 32/32 守门通过**。TLC 需要 Java 和按 `formal/tla2tools.lock.json` 钉住 SHA-256 的 `tla2tools.jar`；未运行或工具缺失不得计为 PASS。
+当前复核基线：**118 个 Jest 套件、1235 项测试通过；根 33/33 守门通过；22/22 TLC 模型通过**。TLC 需要 Java 和按 `formal/tla2tools.lock.json` 钉住 SHA-256 的 `tla2tools.jar`；未运行或工具缺失不得计为 PASS。
 
 详见 [evals/README.md](evals/README.md)。
 
@@ -230,7 +231,7 @@ node evals/scorecard.js
 
 ---
 
-## MCP 工具概览（50 个，对外主路径 13 个动词）
+## MCP 工具概览（51 个，对外主路径 13 个动词）
 
 | 类别 | 代表工具 |
 |------|----------|
@@ -239,7 +240,7 @@ node evals/scorecard.js
 | 行为协议 | `puax_switch_on_failure`, `puax_check_diagnosis`, `puax_confidence_check`, `puax_verify_completion`, `puax_define_contract` |
 | 会话/压力 | `puax_start_session`, `puax_get_pressure_level`, `puax_handle_breakthrough` |
 | 心跳 / 处境 / 进化（v4） | `puax_tick`, `puax_set_arena`, `puax_evolve` |
-| GHM 导引幻梦法 | `puax_enter_dreamscape`, `puax_awaken`, `puax_convergence_audit` |
+| GHM 导引幻梦法 | `puax_enter_dreamscape`, `puax_awaken`, `puax_convergence_audit`, `puax_search_memory`（按需揭示） |
 | 自进化 | `puax_get_evolution_baseline`, `puax_record_evolution`, `puax_evolve` |
 | 自定义角色 | `puax_register_custom_role`, `puax_list_custom_roles`, `puax_remove_custom_role` |
 | 碳基防御面（Carbon Shield） | `puax_audit_manipulation`（只识别，不施放） |
@@ -262,6 +263,7 @@ node evals/scorecard.js
 | `PUAX_ALLOW_OPERATOR_RESET` | `1` 时允许带外操作者复位压力；Agent 参数不能自我授权 | 关闭 |
 | `TLA2TOOLS_JAR` | 指向经锁文件校验的 TLC JAR | 未设置则 TLC 不运行 |
 | `PUAX_AMB_REAL` | `1` 时公开记分卡显式执行真实 AMB 命令 | `NOT_RUN` |
+| `PUAX_MEMORY_FULL_TRANSCRIPT` | `1` 时 L0 保留较长脱敏摘录；默认仅存精炼结构化摘要 | 关闭 |
 | `DEEPSEEK_API_KEY` | L4 对照实测（仅 evals） | — |
 
 统计与遥测**不含对话内容**，仅存计数与 span 元数据。
@@ -294,7 +296,7 @@ PUAX/
 | [GHM 导引幻梦法](docs/GHM.md) | 驭幻觉发散引擎：病机、八术映射、庄周八梦、安全铁律 |
 | [GHM 学术论著与技术报告](docs/GHM-PAPER.md) | **论文级长文**：认知病机模型、八算子逆向工程、梦议会航线与无LLM量化评测 |
 | [MCP Server README](puax-mcp-server/README.md) | 配置、工具清单、架构、环境变量 |
-| [API 参考](docs/API.md) | **50 个 MCP 工具**（对外 13 黄金动词） |
+| [API 参考](docs/API.md) | **51 个 MCP 工具**（对外 13 黄金动词） |
 | [MCP 协议契约参考](docs/MCP-CONTRACT.md) | 线级行为契约：双传输、initialize/sampling 监军协商、资源与 `/v4/*` 路由、降级铁律 |
 | [Thin Prompt 与 Token 经济学](docs/THIN-PROMPT.md) | 三档压缩规格 + 可复现实测基线（minimal 固定地板 ~162 Token，重角色压降逾 95%） |
 | [使用指南](docs/USER-GUIDE.md) | 心跳优先工作流 |
@@ -309,6 +311,7 @@ PUAX/
 | [CHANGELOG](puax-mcp-server/CHANGELOG.md) | 版本变更记录 |
 | [evals/README.md](evals/README.md) | 评测分层与 L4 实测 |
 | [TODO.md](TODO.md) | 改进计划与里程碑 |
+| [梦的演进.md](梦的演进.md) | **双梦太极记忆运行时设计**（昼梦发散 × 夜梦巩固，全面追平 Anthropic Agent Memory） |
 | [演进方案.md](演进方案.md) | **可证明的硅基心智运行时演进总纲**（易用性居首 / 状态内核 / 增信与注入溯源 / 形式验证 / 可信证据 / 形式协议 / 受控进化） |
 | [PLAN.md](PLAN.md) | 当前执行台账、验证命令、真实结果与保留项 |
 | [formal/README.md](formal/README.md) | TLA+ 工具链、Current/Target 模型、公共轨迹与反例边界 |
@@ -322,7 +325,7 @@ PUAX/
 npm --prefix puax-mcp-server install
 npm --prefix puax-mcp-server run build
 npm --prefix puax-mcp-server run validate  # lint + typecheck + 承诺 / 状态写守门 + Jest
-node evals/run-all.js                     # 32 项协议铁律门禁
+node evals/run-all.js                     # 33 项协议铁律门禁
 node evals/test-eval-framework.js         # 可执行 Harness 12 组离线验收
 node evals/scorecard.js                   # 现跑现看公开验证记分卡
 

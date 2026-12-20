@@ -153,6 +153,10 @@ Hook 子命令（原生 hook 引擎共享层）:
   puax-mcp-server recover --session-id=<id>
   puax-mcp-server state-backup
   puax-mcp-server state-restore --id=<备份 ID> [--dry-run]
+  puax-mcp-server dream consolidate [--scope=global|project:<slug>] [--pass=all|correct|wiki|promote] [--budget-tokens=N] [--dry-run] [--json]
+  puax-mcp-server dream inspect [--scope=global|project:<slug>] [--json]
+  puax-mcp-server dream rollback --id=<备份 ID> [--dry-run]
+  puax-mcp-server memory search <关键词> [--scope=global|project:<slug>] [--json]
   puax-mcp-server uninstall
 
 宿主健康与 TTF 自检/修复子命令:
@@ -463,6 +467,92 @@ async function main(): Promise<void> {
             recentErrors: diagnosticStore.readRecent(20),
             privacy: '不含对话正文；分享前仍请检查路径与命令摘要',
         }, null, 2));
+        return;
+    }
+
+    if (args[0] === 'dream') {
+        const sub = args[1];
+        const value = (name: string) => args.find(a => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
+        const scope = value('scope') || 'global';
+        if (sub === 'consolidate') {
+            const { runNightDreamConsolidation } = await import('./core/dream-consolidator.js');
+            const pass = (value('pass') || 'all') as 'all' | 'correct' | 'wiki' | 'promote';
+            const budgetRaw = value('budget-tokens');
+            const budgetTokens = budgetRaw ? Number(budgetRaw) : undefined;
+            const modelTier = (value('model-tier') || 'strong') as 'strong' | 'standard';
+            const result = await runNightDreamConsolidation({
+                scope,
+                pass,
+                dryRun: args.includes('--dry-run'),
+                budgetTokens: Number.isFinite(budgetTokens) ? budgetTokens : undefined,
+                modelTier,
+            });
+            if (args.includes('--json')) {
+                logger.write(JSON.stringify(result, null, 2));
+            } else {
+                logger.write(`${result.ok ? '✅' : '❌'} 夜梦巩固 ${result.pass_id} (scope=${result.scope}, pass=${result.pass}, dryRun=${result.dry_run})`);
+                logger.write(`游标: ${result.cursor_before} → ${result.cursor_after} | 消化 ${result.digested_count} 条 | 纠偏 ${result.corrected_notes.length} 条 | 合并 ${result.merged_wiki_pairs.length} 对 | 修链 ${result.repaired_links.length} 条 | L3 ${result.l3_index.lines} 行/${result.l3_index.bytes} B`);
+                if (result.rolled_back) logger.write(`已自动回滚至备份: ${result.backup_id}`);
+                if (result.error) logger.error(result.error);
+            }
+            process.exit(result.ok ? 0 : 1);
+        }
+        if (sub === 'inspect') {
+            const { memoryStore } = await import('./core/memory-store.js');
+            const { memoryWiki } = await import('./core/memory-wiki.js');
+            const notes = memoryStore.listNotes(scope);
+            const counts: Record<string, number> = {};
+            for (const n of notes) counts[n.status] = (counts[n.status] || 0) + 1;
+            const guard = memoryWiki.evaluateBorgesGuard(scope, memoryStore);
+            const l3 = memoryWiki.readInjectedIndex(scope);
+            const report = {
+                scope,
+                l0_bytes: memoryStore.getL0Bytes(scope),
+                l1_counts: counts,
+                l2_pages: memoryWiki.listEntitySlugs(scope).length,
+                l3_lines: l3 ? l3.trim().split('\n').length : 0,
+                l3_bytes: Buffer.byteLength(l3, 'utf-8'),
+                last_cursor: memoryStore.getLastConsolidationCursor(scope),
+                borges_guard: guard,
+            };
+            logger.write(JSON.stringify(report, null, 2));
+            return;
+        }
+        if (sub === 'rollback') {
+            const id = value('id');
+            if (!id) throw new Error('PUAX_MIGRATION_REQUIRED: 使用 dream rollback --id=<备份 ID>');
+            const { planStateRestore, restoreStateBackup } = await import('./core/state-migration.js');
+            if (args.includes('--dry-run')) {
+                logger.write(JSON.stringify(planStateRestore(id), null, 2));
+                return;
+            }
+            const restored = restoreStateBackup(id);
+            logger.write(`✅ 夜梦已回滚，恢复 ${restored.restored} 个文件；回滚前备份: ${restored.rollbackId}`);
+            return;
+        }
+        logger.write('用法: puax dream <consolidate|inspect|rollback> [选项]');
+        process.exit(1);
+    }
+
+    if (args[0] === 'memory' && args[1] === 'search') {
+        const value = (name: string) => args.find(a => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
+        const scope = value('scope') || 'global';
+        const query = args.slice(2).filter(a => !a.startsWith('--')).join(' ').trim();
+        if (!query) {
+            logger.error('用法: puax memory search <关键词> [--scope=global|project:<slug>] [--json]');
+            process.exit(1);
+        }
+        const { memoryWiki } = await import('./core/memory-wiki.js');
+        const { memoryStore } = await import('./core/memory-store.js');
+        const result = memoryWiki.searchMemory(scope, query, { store: memoryStore });
+        if (args.includes('--json')) {
+            logger.write(JSON.stringify(result, null, 2));
+        } else {
+            logger.write(`检索 "${query}" (scope=${scope})：Wiki ${result.stats.wiki_hits} | Note ${result.stats.note_hits} | L0 ${result.stats.transcript_hits}`);
+            for (const hit of result.hits) {
+                logger.write(`  - [${hit.layer}] ${hit.title}: ${hit.snippet}`);
+            }
+        }
         return;
     }
 

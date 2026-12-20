@@ -55,7 +55,7 @@ run('协议合规 Jest', () => {
 
 run('CHANGELOG 版本链完整（3.10 → 当前）', () => {
   const changelog = readFileSync(join(MCP, 'CHANGELOG.md'), 'utf-8');
-  const required = ['3.10.0', '3.10.1', '4.0.0', '4.1.0', '4.2.0', '4.3.0', '4.3.1', '4.4.0', '4.4.1', '4.4.2', '4.4.3', '4.4.4'];
+  const required = ['3.10.0', '3.10.1', '4.0.0', '4.1.0', '4.2.0', '4.3.0', '4.3.1', '4.4.0', '4.4.1', '4.4.2', '4.4.3', '4.4.4', '4.5.0'];
   for (const v of required) {
     if (!changelog.includes(`## [${v}]`)) throw new Error(`CHANGELOG 缺少 ${v}`);
   }
@@ -198,6 +198,10 @@ run('监军反向干预（MCP Sampling 双通道）', () => {
 
 run('双引擎信号一致性', () => {
   execSync('node evals/trigger-signal-consistency.js', { cwd: ROOT, stdio: 'pipe' });
+});
+
+run('双梦太极长程记忆离线评测', () => {
+  execSync('node evals/test-dual-dream-memory.js', { cwd: ROOT, stdio: 'pipe' });
 });
 
 run('README/docs 数字一致性', () => {

@@ -1,6 +1,6 @@
 # PUAX MCP API 参考
 
-> **版本**: 4.4.4 | **MCP 工具**: 50 | **内置角色**: 59 + 自定义  
+> **版本**: 4.5.0 | **MCP 工具**: 51 | **内置角色**: 59 + 自定义  
 > 变更历史见 [puax-mcp-server/CHANGELOG.md](../puax-mcp-server/CHANGELOG.md)
 
 ---
@@ -418,11 +418,24 @@ npx puax-mcp-server hook pre-tool-use --session-id xxx --tool Bash --tool-args '
 | `UserPromptSubmit` | 用户消息 | 注入：挫折/放弃检测 |
 | `PostToolUse` | 工具执行后 | 注入：失败压力升级 |
 | `PreToolUse` | 工具执行前（可阻断） | 决策：block/approve |
-| `PreCompact` | 压缩前 | 静默：journal 持久化 |
-| `Stop` | 会话结束 | 注入：反馈提示 |
+| `PreCompact` | 压缩前 | 静默：journal 持久化 + Layer A 零 LLM 轻巩固 |
+| `Stop` | 会话结束 | Layer A 轻巩固 + 反馈/夜梦提示 |
 
 选项：`--session-id` `--message` `--tool` `--tool-args` `--result` `--error` `--harness`（claude/cursor/copilot/sdk/auto）。
 stdout 只输出宿主 JSON（严格一种形状），任何失败降级为 `{}` 且退出码 0。
+
+---
+
+## 双梦太极记忆工具与 CLI（v4.5）
+
+- MCP 工具 `puax_search_memory`（按需揭示随访工具，不加入 `V4_PUBLIC_VERBS`，坚守 13 黄金动词默认面）：跨 L2 单实体 Wiki、L1 结构化笔记与 L0 脱敏 Transcript 摘录协同检索。
+- CLI 子命令：
+  ```bash
+  npx puax-mcp-server dream consolidate [--scope=global|project:<slug>] [--pass=all|correct|wiki|promote] [--budget-tokens=N] [--dry-run] [--json]
+  npx puax-mcp-server dream inspect [--scope=global|project:<slug>] [--json]
+  npx puax-mcp-server dream rollback --id=<备份 ID> [--dry-run]
+  npx puax-mcp-server memory search <关键词> [--scope=global|project:<slug>] [--json]
+  ```
 
 ---
 

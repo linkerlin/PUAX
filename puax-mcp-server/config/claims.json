@@ -178,5 +178,36 @@
       "activeForSession",
       "dreamStore"
     ]
+  },
+  {
+    "id": "claim.memory.no-unverified-l3",
+    "class": "ENFORCED",
+    "statement": "未持 active 受信凭证之假设与 agent_checked 候选永不得进入 L3 MEMORY_INDEX.md。",
+    "locations": [
+      "src/core/memory-wiki.ts",
+      "src/core/memory-store.ts"
+    ],
+    "invariant": "INV-DREAM-1",
+    "test": "test/core/memory-wiki.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "isCredentialActive",
+      "PUAX_UNTRUSTED_MEMORY_PROMOTION"
+    ]
+  },
+  {
+    "id": "claim.memory.bounded-l3",
+    "class": "ENFORCED",
+    "statement": "L3 MEMORY_INDEX.md 严守 200 行且 25,600 字节双硬顶。",
+    "locations": [
+      "src/core/memory-wiki.ts"
+    ],
+    "invariant": "INV-DREAM-3",
+    "test": "test/core/memory-wiki.test.ts",
+    "status": "enforced",
+    "source_fragments": [
+      "L3_MAX_LINES = 200",
+      "L3_MAX_BYTES = 25_600"
+    ]
   }
 ]

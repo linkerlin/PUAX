@@ -26,6 +26,7 @@ import { getRoleRecommender } from './service-registry.js';
 import { canonicalPatternKey } from './trigger-patterns.js';
 import { createCanonicalEvent } from './canonical-event.js';
 import { runtimeEventStore } from './runtime-event-store.js';
+import { runLayerAConsolidation } from './dream-consolidator.js';
 
 const logger = getGlobalLogger();
 
@@ -427,23 +428,41 @@ export function runEvolveCycle(input: EvolveInput): EvolveResult {
   const injection = action === 'silent' ? undefined : compileInjection(action, role, reason, input.context_budget, input.session_id);
   const happened = action !== 'silent';
 
-  memoryGraph.append({
-    type: 'hypothesis',
-    run_id: cycle_id,
-    session_id: input.session_id,
-    signals,
-    role_id: role,
-    strategy,
-    note: reason,
-  });
-  memoryGraph.append({
-    type: 'attempt',
-    run_id: cycle_id,
-    session_id: input.session_id,
-    role_id: role,
-    strategy,
-    signals,
-  });
+  // 止噪：仅在真实触发介入或携带信号时写入 memory_graph，避免空闲心跳机械灌噪
+  if (happened || signals.length > 0) {
+    memoryGraph.append({
+      type: 'hypothesis',
+      run_id: cycle_id,
+      session_id: input.session_id,
+      signals,
+      role_id: role,
+      strategy,
+      note: reason,
+    });
+    memoryGraph.append({
+      type: 'attempt',
+      run_id: cycle_id,
+      session_id: input.session_id,
+      role_id: role,
+      strategy,
+      signals,
+    });
+  }
+
+  // Layer A 零 LLM 确定性轻巩固（Stop / PreCompact 自动执行，异常静默降级不中断会话）
+  if (input.event === 'Stop' || input.event === 'PreCompact') {
+    const scope = input.session_id ? `project:${input.session_id}` : 'global';
+    const tags = signals.includes('consecutive_failures') || signals.includes('log_error')
+      ? ['consecutive_failure' as const]
+      : [];
+    runLayerAConsolidation({
+      scope,
+      session_id: input.session_id,
+      event: input.event,
+      summary: input.error_message || input.message || `${input.event}: role=${role}, signals=${signals.join(',')}`,
+      salience_tags: tags,
+    });
+  }
 
   const agentName = input.agent_name || 'main';
   let outcomeProposal: EvolveResult['outcome_proposal'];

@@ -1,7 +1,7 @@
 /**
  * PUAX MCP Server - Main Entry Point
  * Refactored server with modular architecture
- * @version 4.4.4
+ * @version 4.5.0
  */
 
 export { PuaxMcpServer } from './server/core.js';

@@ -1,10 +1,10 @@
 # PUAX — AI Agent Motivation System
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.4.4-blue.svg" alt="Version">
+  <img src="https://img.shields.io/badge/version-4.5.0-blue.svg" alt="Version">
   <img src="https://img.shields.io/badge/status-production%20ready-green.svg" alt="Status">
   <img src="https://img.shields.io/badge/skills-59-orange.svg" alt="Skills">
-  <img src="https://img.shields.io/badge/MCP%20tools-50-purple.svg" alt="MCP Tools">
+  <img src="https://img.shields.io/badge/MCP%20tools-51-purple.svg" alt="MCP Tools">
   <img src="https://img.shields.io/badge/flavors-11-yellow.svg" alt="Flavors">
 </p>
 
@@ -20,7 +20,7 @@
 
 ## What is PUAX?
 
-PUAX 4.3 is a **cognitive runtime** designed specifically for AI Agents. Roles are merely stylistic accents; the true product consists of three foundational primitives:
+PUAX 4.5.0 is a **provable cognitive runtime** designed specifically for AI Agents. Roles are merely stylistic accents; the true product consists of three foundational primitives (Situations, Gates, and Dual-Mode Dreams):
 
 | Primitive | Description |
 |-----------|-------------|
@@ -28,7 +28,7 @@ PUAX 4.3 is a **cognitive runtime** designed specifically for AI Agents. Roles a
 | **Gates** | Diagnosis-first, Confidence Gate, Task Contract, Independent Verifier, PreToolUse hard interception |
 | **Guided Dreams** | GHM (Guided Hallucination Method): Informed entry, tag isolation, instant awakening, mandatory post-awakening verification |
 
-The primary default path is the heartbeat tick `puax_tick` (driven natively by host hooks). Agents do not need to memorize a 50-tool menu beforehand.
+The primary default path is the heartbeat tick `puax_tick` (driven natively by host hooks). Agents do not need to memorize a 51-tool menu beforehand.
 
 Core capabilities also include:
 
@@ -42,7 +42,8 @@ Core capabilities also include:
 | **Carbon Shield (Defense)** | MCP `puax_audit_manipulation` + CLI `shield`: detect only, never deploy. Human-facing extensions deferred |
 | **AMB Multi-Model Benchmark** | 12 scenarios × 5 model profiles offline simulated matrix (hard-coded drill values, not measured; real verdicts come from `amb-live`) |
 | **Host Doctor One-Click Fix** | `npx puax doctor --fix` natively mounts hooks/rules into 10 major hosts (Cursor, Claude Code, Windsurf, Trae, etc.) |
-| **GHM Guided Hallucination** | Controlled hallucination engine for creative leaps: 8 Zhuangzi dream roles + enter/awaken/audit tools |
+| **Dual-Dream Memory Runtime (v4.5)** | L0 redacted transcripts + salience-weighted replay, L1 4-element notes with two-phase trusted verification, L2 one-entity-per-page wiki + anti-Borges guard, L3 ≤200-line/25 KB index, Layer A/B sleep-time consolidation & 22 TLA+ specs |
+| **GHM Guided Hallucination** | Controlled hallucination engine for creative leaps: 8 Zhuangzi dream roles (5 dual-mode for night consolidation) + enter/awaken/audit tools |
 | **Hook System** | Session state, L0–L4 tiered pressure, breakthrough de-escalation, compaction reasoning preservation |
 | **Self-Evolution Pipeline** | `~/.puax/evolution.json` cross-session baselines, scars, ranks & named Agent dossiers |
 | **11 Tech Giant Flavors** | Persona tone + strict behavioral constraints (not merely stylistic rhetoric) |
@@ -184,7 +185,7 @@ Benchmark matrix scaffold across three task archetypes (Repair, Review, Create) 
 
 ---
 
-## MCP Tools Overview (50 tools, 13 outward primary verbs)
+## MCP Tools Overview (51 tools, 13 outward primary verbs)
 
 | Category | Representative Tools |
 |----------|----------------------|
@@ -193,7 +194,7 @@ Benchmark matrix scaffold across three task archetypes (Repair, Review, Create) 
 | Actionable Protocols | `puax_switch_on_failure`, `puax_check_diagnosis`, `puax_confidence_check`, `puax_verify_completion`, `puax_define_contract` |
 | Session & Pressure | `puax_start_session`, `puax_get_pressure_level`, `puax_handle_breakthrough` |
 | Heartbeat / Situation / Evolution (v4) | `puax_tick`, `puax_set_arena`, `puax_evolve` |
-| GHM Guided Dreams | `puax_enter_dreamscape`, `puax_awaken`, `puax_convergence_audit` |
+| GHM Guided Dreams | `puax_enter_dreamscape`, `puax_awaken`, `puax_convergence_audit`, `puax_search_memory` (on-demand) |
 | Self-Evolution | `puax_get_evolution_baseline`, `puax_record_evolution`, `puax_evolve` |
 | Custom Roles | `puax_register_custom_role`, `puax_list_custom_roles`, `puax_remove_custom_role` |
 | Carbon Shield (Defense) | `puax_audit_manipulation` (Detect only, never deploy) |
@@ -241,7 +242,7 @@ PUAX/
 | [GHM Guided Dreams](docs/GHM.md) | Controlled hallucination engine: pathologies, 8 tactics mapping, Zhuangzi dreams |
 | [GHM Academic Paper & Whitepaper](docs/GHM-PAPER.md) | **Formal Technical Paper**: Pathogenesis, 8 operators reversing, council pipeline, non-LLM evals |
 | [MCP Server README](puax-mcp-server/README.md) | Configuration, tool catalog, architecture, env vars |
-| [API Reference](docs/API.md) | **50 MCP tools** (13 core public verbs) |
+| [API Reference](docs/API.md) | **51 MCP tools** (13 core public verbs) |
 | [MCP Contract Reference](docs/MCP-CONTRACT.md) | Wire-level contract: dual transports, initialize/sampling commissar negotiation, resources & `/v4/*` routes, degradation invariants |
 | [Thin Prompt & Token Economics](docs/THIN-PROMPT.md) | Three-mode compression spec + reproducible baseline (minimal fixed floor ~162 tokens, 95%+ reduction on heavy roles) |
 | [User Guide](docs/USER-GUIDE.md) | Heartbeat-first workflow |
@@ -265,7 +266,7 @@ cd puax-mcp-server
 npm install && npm run build
 npm test
 npm run validate          # lint + typecheck + test
-node ../evals/run-all.js  # Run 31 protocol invariant gates from repo root
+node ../evals/run-all.js  # Run 33 protocol invariant gates from repo root
 
 # AMB Live Benchmark (Real LLM API Dual-Track Testing)
 node evals/amb-live.js --mock                 # Zero-cost offline simulation

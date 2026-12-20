@@ -45,6 +45,10 @@ export function extraToolsForTick(
   const names = new Set<string>(TICK_SURFACE_DELTA[action] ?? []);
   if (event === 'PreCompact' || signals.includes('preCompact')) {
     names.add('puax_update_reasoning_state');
+    names.add('puax_search_memory');
+  }
+  if (action === 'dream_suggest' || signals.includes('premature_convergence')) {
+    names.add('puax_search_memory');
   }
   if (signals.includes('consecutive_failures')) {
     names.add('puax_switch_on_failure');
