@@ -284,16 +284,10 @@ export class MemoryWiki {
     const normalized = normalizeScope(scope);
     const slug = sanitizeEntitySlug(input.entity);
     const file = this.pagePath(normalized, slug);
-    const isNew = !existsSync(file);
+    const dirs = this.store.ensureScopeDirs(normalized);
+    const createGateLock = join(dirs.wikiDir, '.wiki-create.gate');
 
-    if (isNew && !options?.allowWhenCircuitOpen) {
-      const guard = this.evaluateBorgesGuard(normalized);
-      if (guard.status === 'circuit_open') {
-        throw new Error(`PUAX_WIKI_CIRCUIT_OPEN: 反博尔赫斯熔断（${guard.reason || 'compression_ratio > 1.0'}），禁止新建页面 ${slug}`);
-      }
-    }
-
-    return withFileLock(file, () => {
+    const writeInsidePageLock = (): WikiPage => withFileLock(file, () => {
       const existing = existsSync(file) ? this.getPage(normalized, slug) : null;
       if (options?.expectedRevision !== undefined && (!existing || existing.revision !== options.expectedRevision)) {
         throw new StateConflictError(`PUAX_WIKI_CONFLICT: ${slug} 已被其他进程更新`);
@@ -333,6 +327,21 @@ export class MemoryWiki {
         bytes: Buffer.byteLength(markdown, 'utf-8'),
       };
     });
+
+    if (!existsSync(file) && !options?.allowWhenCircuitOpen) {
+      // 新建页必须在作用域级门锁内原子复查存在性与反博尔赫斯熔断器，防并发穿透
+      return withFileLock(createGateLock, () => {
+        if (!existsSync(file)) {
+          const guard = this.evaluateBorgesGuard(normalized);
+          if (guard.status === 'circuit_open') {
+            throw new Error(`PUAX_WIKI_CIRCUIT_OPEN: 反博尔赫斯熔断（${guard.reason || 'compression_ratio > 1.0'}），禁止新建页面 ${slug}`);
+          }
+        }
+        return writeInsidePageLock();
+      });
+    }
+
+    return writeInsidePageLock();
   }
 
   deleteEntityPage(scope: string, entity: string): boolean {

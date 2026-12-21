@@ -9,6 +9,7 @@ import { join } from 'path';
 import { randomBytes } from 'crypto';
 import { getPuaxHome } from '../utils/storage-paths.js';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
+import { withFileLock } from '../utils/file-lock.js';
 import { getGlobalLogger } from '../utils/logger.js';
 import { stateManager } from './state-manager.js';
 import { enhancedTriggerDetector } from './trigger-detector-enhanced.js';
@@ -139,9 +140,12 @@ function loadProgress(sessionId: string): CycleProgress {
 }
 
 function saveProgress(sessionId: string, p: CycleProgress): void {
-  const all = loadProgressFile();
-  all.sessions[sessionId] = p;
-  atomicWriteFileSync(progressPath(), JSON.stringify(all, null, 2));
+  const file = progressPath();
+  withFileLock(file, () => {
+    const all = loadProgressFile();
+    all.sessions[sessionId] = p;
+    atomicWriteFileSync(file, JSON.stringify(all, null, 2));
+  });
 }
 
 function uniqueSignals(list: string[]): string[] {

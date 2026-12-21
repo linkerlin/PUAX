@@ -51,7 +51,7 @@ PUAX 4.5.0 是面向 AI Agent 的**可证明心智运行时**。角色只是口�
 | **GHM 导引幻梦法** | 庄周八梦 + 入梦/醒梦/收敛审计；工具签发 artifact 引用，跨梦、伪造和重复引用拒收 |
 | **AMP 双轨协议** | 稳定 AMP 0.1 + 并行 AMP 1.0 draft；TS/Python 消费同一 C0–C3 抽象轨迹 |
 | **双梦太极记忆运行时（v4.5）** | L0 脱敏 Transcript + 显著性加权回放、L1 四要素与两段式验真、L2 单实体 Wiki + 反博尔赫斯守卫、L3 ≤200 行/25 KB 受控顶层索引、Layer A/B 夜梦巩固（详见 [梦的演进.md](梦的演进.md)） |
-| **TLA+ 反例工程** | 22 个有限模型覆盖增信、合同、会话、存储、评测证据、重判链、容器回收与双梦巩固；反例可转真实工具回归 |
+| **TLA+ 反例工程** | 32 项 SANY/TLC 模型校验覆盖增信、合同、会话、存储、评测证据、重判链、容器回收、双梦巩固与并发锁序；反例可转真实工具回归 |
 | **Hook System** | 会话状态、L0–L4 阶梯升压、突破降压、Compaction 推理保护 |
 | **自进化流水线** | `~/.puax/evolution.json` 跨会话基线、伤疤、段位与命名 Agent 档案 |
 | **11 种大厂风味** | 语气 + 行为约束（非仅修辞） |
@@ -202,7 +202,7 @@ node formal/run-tlc.js --suite extended
 node evals/scorecard.js
 ```
 
-当前复核基线：**118 个 Jest 套件、1235 项测试通过；根 33/33 守门通过；22/22 TLC 模型通过**。TLC 需要 Java 和按 `formal/tla2tools.lock.json` 钉住 SHA-256 的 `tla2tools.jar`；未运行或工具缺失不得计为 PASS。
+当前复核基线：**119 个 Jest 套件、1240 项测试通过；根 33/33 守门通过；32/32 SANY/TLC 校验通过**。TLC 需要 Java 和按 `formal/tla2tools.lock.json` 钉住 SHA-256 的 `tla2tools.jar`；未运行或工具缺失不得计为 PASS。
 
 详见 [evals/README.md](evals/README.md)。
 

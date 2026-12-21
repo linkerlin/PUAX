@@ -1,5 +1,6 @@
 # PUAX 形式化验证
 
+- 标准化终审汇总报告与全仓隐式状态机盘点表见 [`docs/tla/README.md`](../docs/tla/README.md)。
 - 工具版本与 SHA-256：`tla2tools.lock.json`。
 - `CurrentProvenance` 必须产生一步 `EvolveSuccess` 预期反例；它不是目标通过的规格。
 - `TargetProvenance`、`ContractEvidence`、`SessionTick` 必须在公开有限配置内通过。

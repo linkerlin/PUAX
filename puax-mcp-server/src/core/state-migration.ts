@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'fs';
 import { dirname, join, relative, resolve } from 'path';
 import { getPuaxHome } from '../utils/storage-paths.js';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
@@ -81,17 +81,40 @@ export function planStateRestore(id: string, baseDir = getPuaxHome()) {
   }));
 }
 
-export function restoreStateBackup(id: string, baseDir = getPuaxHome()): { restored: number; rollbackId: string } {
+export function restoreStateBackup(
+  id: string,
+  baseDir = getPuaxHome(),
+  options?: { purgeExtraInSubdirs?: string[] },
+): { restored: number; purged: number; rollbackId: string } {
+  const resolvedBase = resolve(baseDir);
   const plan = planStateRestore(id, baseDir);
   const rollback = createStateBackup(baseDir);
+  const manifestPaths = new Set(plan.map(file => resolve(resolvedBase, file.relativePath)));
+
   for (const file of plan) {
     const backup = join(baseDir, 'migrations', id, 'files', file.relativePath);
     const content = readFileSync(backup, 'utf-8');
     if (digest(content) !== file.sha256) throw new Error(`PUAX_MIGRATION_INTEGRITY: ${file.relativePath}`);
-    const target = resolve(baseDir, file.relativePath);
-    if (!isPathInside(target, resolve(baseDir))) throw new Error(`PUAX_MIGRATION_ESCAPE: ${file.relativePath}`);
+    const target = resolve(resolvedBase, file.relativePath);
+    if (!isPathInside(target, resolvedBase)) throw new Error(`PUAX_MIGRATION_ESCAPE: ${file.relativePath}`);
     if (!existsSync(dirname(target))) mkdirSync(dirname(target), { recursive: true });
     atomicWriteFileSync(target, content);
   }
-  return { restored: plan.length, rollbackId: rollback.id };
+
+  let purged = 0;
+  for (const subdir of options?.purgeExtraInSubdirs || []) {
+    const currentFiles: string[] = [];
+    collectDirectory(resolvedBase, subdir, currentFiles);
+    for (const rel of currentFiles) {
+      if (rel.endsWith('.lock') || rel.endsWith('.gate')) continue;
+      const abs = resolve(resolvedBase, rel);
+      if (!isPathInside(abs, resolvedBase)) continue;
+      if (!manifestPaths.has(abs) && existsSync(abs)) {
+        unlinkSync(abs);
+        purged++;
+      }
+    }
+  }
+
+  return { restored: plan.length, purged, rollbackId: rollback.id };
 }

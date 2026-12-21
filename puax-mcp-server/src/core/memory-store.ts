@@ -355,15 +355,17 @@ export class MemoryStore {
 
     const cursor = this.getLastConsolidationCursor(scope);
     const all = this.readStreamUnlocked(stream);
-    // 仅淘汰已巩固（seq <= cursor）且低显著性（< 0.6）之旧条目；绝不丢弃未巩固高显著性记录。
+    const targetBytes = Math.floor(this.maxL0Bytes * 0.8);
+    // 持续淘汰已巩固（seq <= cursor）且低显著性（< 0.6）之旧条目，直至回落配额目标内；绝不丢弃未巩固高显著性记录。
+    let remainingBytes = this.estimateBytes(all);
     const kept: TranscriptEntry[] = [];
     let dropped = 0;
     for (const entry of all) {
-      if (dropped === 0 || this.estimateBytes(kept) > this.maxL0Bytes * 0.8) {
-        if (entry.seq <= cursor && entry.salience_score < 0.6) {
-          dropped++;
-          continue;
-        }
+      const entryBytes = Buffer.byteLength(JSON.stringify(entry) + '\n', 'utf-8');
+      if (remainingBytes > targetBytes && entry.seq <= cursor && entry.salience_score < 0.6) {
+        remainingBytes -= entryBytes;
+        dropped++;
+        continue;
       }
       kept.push(entry);
     }

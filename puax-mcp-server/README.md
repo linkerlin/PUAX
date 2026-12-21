@@ -10,7 +10,7 @@
 | **内置角色** | 59 SKILL + 自定义角色（shaman- 八席全留） |
 | **MCP 工具** | 51（对外主路径 13 动词，旗舰 `puax_thin_prompt` 三档 Token 压缩） |
 | **风味** | 11（`flavor-methodologies.yaml`） |
-| **测试** | 1235 项 Jest（118 套件）+ `evals/run-all.js` 33 项守门 + 22 个 TLA+ 规约 |
+| **测试** | 1240 项 Jest（119 套件）+ `evals/run-all.js` 33 项守门 + 32 项 SANY/TLC 校验 |
 
 完整变更见 [CHANGELOG.md](./CHANGELOG.md)。
 

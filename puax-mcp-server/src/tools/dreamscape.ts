@@ -20,6 +20,7 @@ import { compileCouncilItinerary, firstCouncilRole } from '../core/dream-council
 import { dreamStore } from '../core/dream-store.js';
 import type { DreamState } from '../core/dream-store.js';
 import { memoryStore } from '../core/memory-store.js';
+import { isConsolidationLocked } from '../core/dream-consolidator.js';
 
 // ============================================================================
 // 常量
@@ -150,6 +151,14 @@ export const enterDreamscapeTool = {
       return {
         entered: false,
         error: 'boundary 校验失败：min_hypotheses 不得大于 max_hypotheses。梦未开启，无产物。',
+      };
+    }
+
+    const memoryScope = session_id ? `project:${session_id}` : 'global';
+    if (isConsolidationLocked(memoryScope, memoryStore)) {
+      return {
+        entered: false,
+        error: `PUAX_DREAM_REENTRY_BLOCKED: 作用域 ${memoryScope} 正在执行夜梦巩固，禁止梦中套梦。`,
       };
     }
 

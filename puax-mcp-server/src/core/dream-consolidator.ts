@@ -9,7 +9,7 @@
  * - Meta-Dreaming：dream-policy.md 草案须经确认方可生效，防元指令静默漂移。
  */
 
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, openSync, writeSync, closeSync, statSync, unlinkSync } from 'fs';
 import { join } from 'path';
 import { randomBytes } from 'crypto';
 import { atomicWriteFileSync } from '../utils/atomic-write.js';
@@ -176,6 +176,79 @@ export function readMemoryMetrics(scope = 'global', storeOverride?: MemoryStore)
 export function isConsolidationActive(scope?: string): boolean {
   if (!scope) return activeConsolidations.size > 0;
   return activeConsolidations.has(normalizeScope(scope));
+}
+
+function consolidationLockPath(scope: string, store: MemoryStore): string {
+  return join(store.ensureScopeDirs(scope).metaDir, 'consolidate.lock');
+}
+
+function isStaleConsolidationLock(lockFile: string): boolean {
+  try {
+    if (Date.now() - statSync(lockFile).mtimeMs > 30000) return true;
+    const firstLine = readFileSync(lockFile, 'utf-8').split(/\r?\n/)[0]?.trim() || '';
+    const owner = Number(firstLine);
+    if (!Number.isInteger(owner) || owner <= 0) return false;
+    try {
+      process.kill(owner, 0);
+      return false;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code !== 'EPERM';
+    }
+  } catch {
+    return false;
+  }
+}
+
+export function isConsolidationLocked(scope: string, storeOverride?: MemoryStore): boolean {
+  const store = storeOverride || defaultMemoryStore;
+  const normalized = normalizeScope(scope);
+  const lockKey = `${store.getBaseDir()}::${normalized}`;
+  if (activeConsolidations.has(lockKey)) return true;
+  const lockFile = consolidationLockPath(normalized, store);
+  if (!existsSync(lockFile)) return false;
+  if (isStaleConsolidationLock(lockFile)) {
+    try {
+      unlinkSync(lockFile);
+    } catch {
+      // 锁可能正被持有者释放
+    }
+    return false;
+  }
+  return true;
+}
+
+function acquireCrossProcessLock(lockFile: string): boolean {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = openSync(lockFile, 'wx');
+      writeSync(fd, `${process.pid}\n${Date.now()}`);
+      closeSync(fd);
+      return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'EEXIST') {
+        if (attempt === 0 && isStaleConsolidationLock(lockFile)) {
+          try {
+            unlinkSync(lockFile);
+            continue;
+          } catch {
+            return false;
+          }
+        }
+        return false;
+      }
+      throw error;
+    }
+  }
+  return false;
+}
+
+function releaseCrossProcessLock(lockFile: string): void {
+  try {
+    if (existsSync(lockFile)) unlinkSync(lockFile);
+  } catch {
+    // 忽略释放瞬态竞争
+  }
 }
 
 /**
@@ -359,7 +432,8 @@ export async function runNightDreamConsolidation(options: NightDreamOptions = {}
   const passId = newPassId('B');
   const lockKey = `${store.getBaseDir()}::${scope}`;
 
-  if (activeConsolidations.has(lockKey)) {
+  const lockFile = consolidationLockPath(scope, store);
+  if (activeConsolidations.has(lockKey) || !acquireCrossProcessLock(lockFile)) {
     throw new Error(`PUAX_DREAM_REENTRY_BLOCKED: 作用域 ${scope} 正在巩固中，禁止梦中套梦`);
   }
 
@@ -432,10 +506,9 @@ export async function runNightDreamConsolidation(options: NightDreamOptions = {}
           const newStatus = hasCorrectionText ? 'superseded' : 'disputed';
           let newNoteId: string | undefined;
           if (hasCorrectionText) {
+            // 新纠偏规则未经独立受信验证，严禁盗用旧笔记的 active credential_id；一律置 disputed 待重验
             const replacement = store.saveNote(scope, {
-              status: tr.evidence_ref && target.credential_id && store.isCredentialActive(target)
-                ? 'verified'
-                : 'disputed',
+              status: 'disputed',
               kind: target.kind,
               volatility: target.volatility,
               prediction: target.prediction,
@@ -443,9 +516,6 @@ export async function runNightDreamConsolidation(options: NightDreamOptions = {}
               evidence_basis: [`l0:${tr.id}`, ...(tr.evidence_ref ? [tr.evidence_ref] : [])],
               salience_tags: ['user_correction'],
               entities: target.entities,
-              credential_id: tr.evidence_ref && target.credential_id && store.isCredentialActive(target)
-                ? target.credential_id
-                : undefined,
             });
             newNoteId = replacement.note_id;
           }
@@ -679,7 +749,7 @@ export async function runNightDreamConsolidation(options: NightDreamOptions = {}
     let rolledBack = false;
     if (backup) {
       try {
-        restoreStateBackup(backup.id, baseDir);
+        restoreStateBackup(backup.id, baseDir, { purgeExtraInSubdirs: ['memory'] });
         rolledBack = true;
       } catch {
         rolledBack = false;
@@ -718,5 +788,6 @@ export async function runNightDreamConsolidation(options: NightDreamOptions = {}
     };
   } finally {
     activeConsolidations.delete(lockKey);
+    releaseCrossProcessLock(lockFile);
   }
 }
